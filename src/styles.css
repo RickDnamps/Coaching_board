@@ -382,10 +382,11 @@ select {
   height: 100%;
   display: grid;
   grid-template-columns: auto 1fr;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto 1fr auto auto;
   grid-template-areas:
     'top top'
     'tools board'
+    'tools caption'
     'tools bottom';
   padding-top: var(--safe-top);
   padding-bottom: var(--safe-bottom);
@@ -699,10 +700,11 @@ select {
 @media (orientation: portrait), (max-width: 640px) {
   .editor {
     grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr auto auto;
+    grid-template-rows: auto 1fr auto auto auto;
     grid-template-areas:
       'top'
       'board'
+      'caption'
       'bottom'
       'tools';
   }
@@ -1275,4 +1277,21 @@ textarea.text-input {
   border-top: 1px solid var(--line);
   background: rgba(6, 10, 19, 0.55);
   animation: fade 0.25s ease;
+}
+
+.ed-caption {
+  grid-area: caption;
+  padding: 6px 10px 0 0;
+  min-width: 0;
+}
+.ed-caption .caption-input {
+  height: 42px;
+  border-radius: 12px;
+  text-align: center;
+  font-size: 15px;
+}
+@media (orientation: portrait), (max-width: 640px) {
+  .ed-caption {
+    padding: 6px 8px 0;
+  }
 }

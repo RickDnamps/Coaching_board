@@ -442,6 +442,26 @@ export function EditorScreen() {
         )}
       </div>
 
+      {/* Légende : bande à elle, juste sous la surface */}
+      <div className="ed-caption">
+        <input
+          className={'caption-input' + (live ? ' live' : '')}
+          key={live ? 'live-' + liveStep : 'edit'}
+          readOnly={live}
+          placeholder={step < 0 ? 'Légende du départ (ex. « Mise au jeu en zone offensive »)' : `Légende de l’étape ${step + 1} (affichée pendant la lecture)`}
+          value={live ? liveCaption ?? '' : caption}
+          onChange={(e) => {
+            const v = e.target.value;
+            ed.update((d) => {
+              const vv = draftVariant(d);
+              if (!vv) return;
+              if (step < 0) vv.initial.caption = v;
+              else if (vv.steps[step]) vv.steps[step].caption = v;
+            }, { history: false });
+          }}
+        />
+      </div>
+
       {/* Étapes et lecture */}
       <div className="ed-bottom">
         <div className="timeline">
@@ -517,24 +537,6 @@ export function EditorScreen() {
             >
               <div className="bar" ref={scrubBar} />
             </div>
-            {
-              <input
-                className={'caption-input' + (live ? ' live' : '')}
-                key={live ? 'live-' + liveStep : 'edit'}
-                readOnly={live}
-                placeholder={step < 0 ? 'Légende du départ (ex. « Mise au jeu en zone offensive »)' : `Légende de l’étape ${step + 1} (affichée pendant la lecture)`}
-                value={live ? liveCaption ?? '' : caption}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  ed.update((d) => {
-                    const vv = draftVariant(d);
-                    if (!vv) return;
-                    if (step < 0) vv.initial.caption = v;
-                    else if (vv.steps[step]) vv.steps[step].caption = v;
-                  }, { history: false });
-                }}
-              />
-            }
           </div>
         </div>
       </div>

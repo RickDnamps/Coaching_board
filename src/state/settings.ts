@@ -1,0 +1,59 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import type { CreaseStyle, Format } from '../model/types';
+
+export interface Settings {
+  homeColor: string;
+  awayColor: string;
+  floorColor: string;
+  crease: CreaseStyle;
+  /** Multiplicateur de vitesse d'animation (1 = normal). */
+  speed: number;
+  /** Effets : traînées, « BUT! », vibrations. */
+  effects: boolean;
+  showNames: boolean;
+  lastFormat: Format;
+  lastGoalies: boolean;
+}
+
+export const TEAM_COLORS = ['#e53950', '#2f7bff', '#14b37d', '#f5b100', '#8b5cf6', '#ff7a1a', '#f4f4f5', '#111827'];
+export const FLOOR_COLORS = [
+  { id: '#1d4f91', label: 'Bleu dek' },
+  { id: '#2b3340', label: 'Gris anthracite' },
+  { id: '#1f6b4a', label: 'Vert' },
+  { id: '#7a2433', label: 'Bourgogne' },
+];
+
+export const useSettings = create<Settings & { set: (p: Partial<Settings>) => void }>()(
+  persist(
+    (set) => ({
+      homeColor: '#e53950',
+      awayColor: '#f4f4f5',
+      floorColor: '#1d4f91',
+      crease: 'rect',
+      speed: 1,
+      effects: true,
+      showNames: true,
+      lastFormat: '3c3',
+      lastGoalies: true,
+      set: (p) => set(p),
+    }),
+    { name: 'coaching-board-settings' },
+  ),
+);
+
+/** Couleur de texte lisible sur une couleur d'équipe. */
+export function textOn(hex: string): string {
+  const h = hex.replace('#', '');
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  return 0.299 * r + 0.587 * g + 0.114 * b > 160 ? '#0f172a' : '#ffffff';
+}
+
+export function shade(hex: string, amount: number): string {
+  const h = hex.replace('#', '');
+  const c = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const out = c.map((v) => Math.max(0, Math.min(255, Math.round(amount >= 0 ? v + (255 - v) * amount : v * (1 + amount)))));
+  return '#' + out.map((v) => v.toString(16).padStart(2, '0')).join('');
+}

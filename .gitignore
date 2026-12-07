@@ -1,0 +1,14 @@
+# Dépendances et builds
+node_modules/
+dist/
+
+# Android : signature (secrets !) et binaires
+android/keystore/
+android/keystore*
+android/keystore.properties
+android/local.properties
+*.jks
+*.keystore
+*.apk
+*.aab
+release/

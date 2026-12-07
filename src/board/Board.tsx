@@ -1,0 +1,889 @@
+// Surface interactive : dessin de la surface, des flèches, des jetons, et gestes d'édition.
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Circle, Ellipse, Group, Layer, Line, Stage, Text } from 'react-konva';
+import type Konva from 'konva';
+import type { Annotation, MoveAction, Play, Variant, Vec } from '../model/types';
+import { rinkGeom, netCenter } from '../model/rink';
+import { type CompiledVariant, type Frame, frameAt, frameInStep, toFt, toNorm } from '../model/timeline';
+import { dist, distToPolyline, flat, lerp, makeTrack, sampleSpline, strokeToWaypoints } from '../model/geometry';
+import { arrowShape, type ArrowKind } from './arrows';
+import { RinkShape } from './RinkShape';
+import { Ball, Token } from './Token';
+import { useSettings, shade } from '../state/settings';
+import { draftVariant, useEditor } from '../state/editor';
+import type { Clock } from '../state/clock';
+import { uid } from '../model/factory';
+import { toast } from '../state/toast';
+import { haptic } from '../platform';
+
+export interface BoardProps {
+  play: Play;
+  variant: Variant;
+  cv: CompiledVariant;
+  /** Étape affichée au repos (-1 = départ). */
+  step: number;
+  editable?: boolean;
+  /** Horloge de lecture : si `live`, l'affichage suit l'horloge. */
+  clock?: Clock;
+  live?: boolean;
+  /** Conversion du temps de l'horloge vers le temps de cette variante (côte à côte). */
+  timeMap?: (t: number) => number;
+  onRequestText?: (pos: Vec, step: number) => void;
+  onStage?: (stage: Konva.Stage | null) => void;
+  /** Liseré coloré (bon / pas bon). */
+  verdictFrame?: boolean;
+  /** Force l'orientation (sinon : verticale si le cadre est plus haut que large). */
+  forceRotated?: boolean;
+}
+
+interface View {
+  k: number;
+  rotated: boolean;
+  gx: number;
+  gy: number;
+}
+
+type Gesture =
+  | { kind: 'drawMove'; pieceId: string; stroke: Vec[] }
+  | { kind: 'dragPiece'; pieceId: string; moved: boolean; start: Vec }
+  | { kind: 'dragBall'; moved: boolean }
+  | { kind: 'dragWaypoint'; actionId: string; index: number }
+  | { kind: 'ballLine'; type: 'pass' | 'shot'; from: Vec; to: Vec }
+  | { kind: 'ink'; points: Vec[] }
+  | { kind: 'zone'; center: Vec; r: number }
+  | { kind: 'text'; at: Vec }
+  | { kind: 'tap'; at: Vec };
+
+const MARGIN = 4;
+
+export function Board(props: BoardProps) {
+  const { play, variant, cv, step, editable, clock, live, timeMap, onRequestText, onStage, forceRotated } = props;
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const settings = useSettings();
+  const selection = useEditor((s) => (editable ? s.selection : null));
+  const tool = useEditor((s) => s.tool);
+  const inkColor = useEditor((s) => s.inkColor);
+
+  useLayoutEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    setSize({ w: el.clientWidth, h: el.clientHeight });
+    return () => ro.disconnect();
+  }, []);
+
+  const { L, W } = cv.dims;
+  const g = useMemo(() => rinkGeom(L, W, play.rink.crease), [L, W, play.rink.crease]);
+
+  // --- Cadrage -------------------------------------------------------------
+  const view: View = useMemo(() => {
+    const rotated = forceRotated ?? size.h > size.w * 1.05;
+    let x0 = -MARGIN;
+    let x1 = L + MARGIN;
+    if (play.view === 'left') x1 = L / 2 + 10;
+    if (play.view === 'right') x0 = L / 2 - 10;
+    const y0 = -MARGIN;
+    const y1 = W + MARGIN;
+    const vbW = x1 - x0;
+    const vbH = y1 - y0;
+    if (!rotated) {
+      const k = Math.max(0.01, Math.min(size.w / vbW, size.h / vbH));
+      return { k, rotated, gx: (size.w - vbW * k) / 2 - x0 * k, gy: (size.h - vbH * k) / 2 - y0 * k };
+    }
+    const k = Math.max(0.01, Math.min(size.w / vbH, size.h / vbW));
+    return { k, rotated, gx: (size.w - vbH * k) / 2 - y0 * k, gy: (size.h - vbW * k) / 2 + x1 * k };
+  }, [size, L, W, play.view, forceRotated]);
+
+  const screenToFt = useCallback(
+    (sx: number, sy: number): Vec =>
+      view.rotated ? { x: (view.gy - sy) / view.k, y: (sx - view.gx) / view.k } : { x: (sx - view.gx) / view.k, y: (sy - view.gy) / view.k },
+    [view],
+  );
+
+  const R = Math.min(4.2, Math.max(2.3, 15 / view.k));
+  const ballR = Math.max(0.85, 5 / view.k);
+  const textRot = view.rotated ? 90 : 0;
+  const tol = 22 / view.k;
+
+  const teamColor = useCallback(
+    (team?: string) => (team === 'away' ? settings.awayColor : settings.homeColor),
+    [settings.awayColor, settings.homeColor],
+  );
+
+  // --- Étape affichée ------------------------------------------------------
+  const [liveStep, setLiveStep] = useState(step);
+  const shownStep = live ? liveStep : step;
+  const stepData = shownStep >= 0 ? cv.steps[shownStep] : undefined;
+
+  const staticFrame: Frame = useMemo(
+    () => (step < 0 || !cv.steps[step] ? frameAt(cv, 0) : frameInStep(cv.steps[step], 0)),
+    [cv, step],
+  );
+
+  // --- Références Konva pour l'animation impérative ------------------------
+  const tokenRefs = useRef(new Map<string, Konva.Group>());
+  const wedgeRefs = useRef(new Map<string, Konva.Group>());
+  const trailRefs = useRef(new Map<string, Konva.Line>());
+  const trailHist = useRef(new Map<string, Vec[]>());
+  const ballRef = useRef<Konva.Group>(null);
+  const ballGlowRef = useRef<Konva.Circle>(null);
+  const goalRef = useRef<Konva.Group>(null);
+  const piecesLayer = useRef<Konva.Layer>(null);
+  const overlayLayer = useRef<Konva.Layer>(null);
+  const previewLine = useRef<Konva.Line>(null);
+  const previewHead = useRef<Konva.Circle>(null);
+  const previewZone = useRef<Konva.Ellipse>(null);
+  const stageRef = useRef<Konva.Stage>(null);
+
+  useEffect(() => {
+    onStage?.(stageRef.current);
+  }, [onStage, size.w, size.h]);
+
+  const applyFrame = useCallback(
+    (f: Frame, animating: boolean) => {
+      for (const [id, node] of tokenRefs.current) {
+        const p = f.positions[id];
+        if (p) node.position(p);
+        const h = f.headings[id];
+        const w = wedgeRefs.current.get(id);
+        if (h && w) w.rotation((Math.atan2(h.y, h.x) * 180) / Math.PI);
+        // traînées
+        const trail = trailRefs.current.get(id);
+        if (trail) {
+          let hist = trailHist.current.get(id) ?? [];
+          if (animating && settings.effects && p) {
+            const last = hist[hist.length - 1];
+            if (!last || dist(last, p) > 0.25) hist = [...hist.slice(-14), p];
+          } else hist = [];
+          trailHist.current.set(id, hist);
+          trail.points(flat(hist));
+        }
+      }
+      const b = ballRef.current;
+      if (b) {
+        b.position(f.ball);
+        b.visible(true);
+      }
+      const glow = ballGlowRef.current;
+      if (glow) glow.opacity(animating && !f.carrier && settings.effects ? 0.9 : 0);
+      const goal = goalRef.current;
+      if (goal) {
+        const s = f.sinceGoal;
+        if (s !== undefined && s < 1.6 && settings.effects && animating) {
+          goal.visible(true);
+          const u = Math.min(1, s / 0.35);
+          goal.scale({ x: 0.6 + 0.5 * u, y: 0.6 + 0.5 * u });
+          goal.opacity(s < 1.1 ? 1 : 1 - (s - 1.1) / 0.5);
+          goal.position({ x: f.ball.x > L / 2 ? L - g.goalLineX - 17 : g.goalLineX + 17, y: W / 2 - Math.min(14, W * 0.2) });
+          if (s < 0.05) haptic('heavy');
+        } else goal.visible(false);
+      }
+      piecesLayer.current?.batchDraw();
+    },
+    [L, W, g.goalLineX, settings.effects],
+  );
+
+  // Affichage au repos
+  useLayoutEffect(() => {
+    if (!live) applyFrame(staticFrame, false);
+  });
+
+  // Affichage animé
+  useEffect(() => {
+    if (!live || !clock) return;
+    const onT = (t: number) => {
+      const tt = timeMap ? timeMap(t) : t;
+      const f = frameAt(cv, tt);
+      applyFrame(f, clock.playing);
+      setLiveStep((prev) => (prev === f.stepIndex ? prev : f.stepIndex));
+    };
+    onT(clock.t);
+    return clock.subscribe(onT);
+  }, [live, clock, cv, timeMap, applyFrame]);
+
+  // --- Données d'affichage --------------------------------------------------
+  const pieceById = useMemo(() => new Map(play.pieces.map((p) => [p.id, p])), [play.pieces]);
+
+  const arrows = useMemo(() => {
+    const list: { id: string; pts: Vec[]; kind: ArrowKind; color: string; stop?: boolean; faint?: boolean; actionId: string }[] = [];
+    const s = shownStep >= 0 ? cv.steps[shownStep] : cv.steps[0];
+    if (!s) return list;
+    const faint = shownStep < 0;
+    for (const m of s.moves) {
+      const piece = pieceById.get(m.pieceId);
+      const kind: ArrowKind = m.carrying ? 'carry' : m.action.style === 'backward' ? 'backward' : 'skate';
+      list.push({
+        id: m.action.id,
+        actionId: m.action.id,
+        pts: m.track.pts,
+        kind,
+        color: piece?.kind === 'cone' ? '#ff8a1f' : teamColor(piece?.team),
+        stop: m.action.stop,
+        faint,
+      });
+    }
+    if (s.ballAction && s.ballFrom && s.ballTo) {
+      const passer = s.carrierAtStart ? pieceById.get(s.carrierAtStart) : undefined;
+      list.push({
+        id: s.ballAction.id,
+        actionId: s.ballAction.id,
+        pts: [s.ballFrom, s.ballTo],
+        kind: s.ballAction.type === 'shot' ? 'shot' : 'pass',
+        color: teamColor(passer?.team),
+        faint,
+      });
+    }
+    return list;
+  }, [cv, shownStep, pieceById, teamColor]);
+
+  const annotations: Annotation[] = useMemo(() => {
+    if (shownStep < 0) return variant.initial.annotations;
+    return variant.steps[shownStep]?.annotations ?? [];
+  }, [variant, shownStep]);
+
+  const selectedMove: MoveAction | undefined = useMemo(() => {
+    if (!editable || live || selection?.kind !== 'action' || shownStep < 0) return undefined;
+    const a = variant.steps[shownStep]?.actions.find((x) => x.id === selection.id);
+    return a?.type === 'move' ? a : undefined;
+  }, [editable, live, selection, variant, shownStep]);
+
+  /** Points de passage (pieds) de l'action sélectionnée, 1er point recollé au départ réel. */
+  const selectedPts = useMemo(() => {
+    if (!selectedMove || !stepData) return undefined;
+    const pts = selectedMove.points.map((p) => toFt(p, cv.dims));
+    pts[0] = stepData.startPositions[selectedMove.pieceId] ?? pts[0];
+    return pts;
+  }, [selectedMove, stepData, cv.dims]);
+
+  // --- Modifications ----------------------------------------------------------
+  const update = useEditor((s) => s.update);
+  const checkpoint = useEditor((s) => s.checkpoint);
+  const select = useEditor((s) => s.select);
+
+  const n = useCallback((p: Vec) => toNorm(p, cv.dims), [cv.dims]);
+
+  const gesture = useRef<Gesture | null>(null);
+  const pointerId = useRef<number | null>(null);
+
+  const piecePosAtStart = useCallback(
+    (id: string): Vec | undefined => (shownStep < 0 ? cv.initial[id] : stepData?.startPositions[id]),
+    [shownStep, cv.initial, stepData],
+  );
+  const piecePosAtEnd = useCallback(
+    (id: string): Vec | undefined => (shownStep < 0 ? cv.initial[id] : stepData?.endPositions[id]),
+    [shownStep, cv.initial, stepData],
+  );
+
+  const hitPiece = useCallback(
+    (p: Vec, at: 'start' | 'end'): string | undefined => {
+      let best: string | undefined;
+      let bestD = Infinity;
+      for (const piece of play.pieces) {
+        const pos = at === 'start' ? piecePosAtStart(piece.id) : piecePosAtEnd(piece.id);
+        if (!pos) continue;
+        const d = dist(pos, p);
+        if (d < R + tol * 0.6 && d < bestD) {
+          best = piece.id;
+          bestD = d;
+        }
+      }
+      return best;
+    },
+    [play.pieces, piecePosAtStart, piecePosAtEnd, R, tol],
+  );
+
+  const hitAnnotation = useCallback(
+    (p: Vec): string | undefined => {
+      for (const a of [...annotations].reverse()) {
+        if (a.type === 'text' && a.pos && dist(toFt(a.pos, cv.dims), p) < tol * 1.5) return a.id;
+        if (a.type === 'zone' && a.pos) {
+          const c = toFt(a.pos, cv.dims);
+          const rx = (a.rx ?? 0.05) * L;
+          const ry = (a.ry ?? 0.05) * W;
+          const e = Math.hypot((p.x - c.x) / rx, (p.y - c.y) / ry);
+          if (e < 1.15) return a.id;
+        }
+        if (a.type === 'ink' && a.points && distToPolyline(p, a.points.map((q) => toFt(q, cv.dims))) < tol * 0.7) return a.id;
+      }
+      return undefined;
+    },
+    [annotations, cv.dims, tol, L, W],
+  );
+
+  const hitArrow = useCallback(
+    (p: Vec): string | undefined => {
+      let best: string | undefined;
+      let bestD = tol * 0.8;
+      for (const a of arrows) {
+        const d = distToPolyline(p, a.pts);
+        if (d < bestD) {
+          best = a.actionId;
+          bestD = d;
+        }
+      }
+      return best;
+    },
+    [arrows, tol],
+  );
+
+  const setPreview = (pts: Vec[] | null, opts: { dash?: boolean; color?: string } = {}) => {
+    const line = previewLine.current;
+    if (!line) return;
+    if (!pts) {
+      line.visible(false);
+    } else {
+      line.visible(true);
+      line.points(flat(pts));
+      line.dash(opts.dash ? [1.6, 1.2] : []);
+      line.stroke(opts.color ?? '#ffd23f');
+    }
+    overlayLayer.current?.batchDraw();
+  };
+
+  const annotationsTarget = (d: Play) => {
+    const v = draftVariant(d);
+    if (!v) return undefined;
+    return shownStep < 0 ? v.initial.annotations : v.steps[shownStep]?.annotations;
+  };
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (!editable || live || pointerId.current !== null) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const rect = wrapRef.current!.getBoundingClientRect();
+    const p = screenToFt(e.clientX - rect.left, e.clientY - rect.top);
+    pointerId.current = e.pointerId;
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+
+    // Poignées de l'action sélectionnée
+    if (selectedMove && selectedPts) {
+      for (let i = selectedPts.length - 1; i >= 1; i--) {
+        if (dist(selectedPts[i], p) < tol) {
+          checkpoint();
+          gesture.current = { kind: 'dragWaypoint', actionId: selectedMove.id, index: i };
+          return;
+        }
+      }
+      for (let i = 0; i < selectedPts.length - 1; i++) {
+        const mid = midOfSegment(selectedPts, i);
+        if (dist(mid, p) < tol * 0.8) {
+          checkpoint();
+          const midN = n(mid);
+          update(
+            (d) => {
+              const a = findAction(d, shownStep, selectedMove.id);
+              if (a?.type === 'move') a.points.splice(i + 1, 0, midN);
+            },
+            { history: false },
+          );
+          gesture.current = { kind: 'dragWaypoint', actionId: selectedMove.id, index: i + 1 };
+          return;
+        }
+      }
+    }
+
+    if (tool === 'ink') {
+      gesture.current = { kind: 'ink', points: [p] };
+      return;
+    }
+    if (tool === 'zone') {
+      gesture.current = { kind: 'zone', center: p, r: 0 };
+      return;
+    }
+    if (tool === 'text') {
+      gesture.current = { kind: 'text', at: p };
+      return;
+    }
+    if (tool === 'pass' || tool === 'shot') {
+      if (shownStep < 0) {
+        toast('Choisis une étape (1, 2, …) pour dessiner une passe ou un tir');
+        gesture.current = null;
+        pointerId.current = null;
+        return;
+      }
+      const carrier = stepData?.carrierAtStart;
+      if (!carrier) {
+        toast('Personne n’a la balle au début de cette étape');
+        gesture.current = null;
+        pointerId.current = null;
+        return;
+      }
+      const from = stepData!.endPositions[carrier];
+      gesture.current = { kind: 'ballLine', type: tool, from, to: p };
+      setPreview([from, p], { dash: tool === 'pass' });
+      return;
+    }
+
+    // Outil « déplacer »
+    if (shownStep < 0) {
+      if (dist(cv.initialBall, p) < Math.max(ballR * 1.8, tol * 0.6)) {
+        checkpoint();
+        gesture.current = { kind: 'dragBall', moved: false };
+        return;
+      }
+      const id = hitPiece(p, 'start');
+      if (id) {
+        checkpoint();
+        gesture.current = { kind: 'dragPiece', pieceId: id, moved: false, start: p };
+        return;
+      }
+    } else if (stepData) {
+      // Bout d'un déplacement (fantôme)
+      for (const m of stepData.moves) {
+        const end = m.track.pts[m.track.pts.length - 1];
+        const start = m.track.pts[0];
+        if (dist(end, p) < R + tol * 0.4 && dist(end, p) < dist(start, p)) {
+          checkpoint();
+          select({ kind: 'action', id: m.action.id });
+          gesture.current = { kind: 'dragWaypoint', actionId: m.action.id, index: m.action.points.length - 1 };
+          return;
+        }
+      }
+      const id = hitPiece(p, 'start');
+      if (id) {
+        gesture.current = { kind: 'drawMove', pieceId: id, stroke: [stepData.startPositions[id]] };
+        return;
+      }
+    }
+    gesture.current = { kind: 'tap', at: p };
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    const gs = gesture.current;
+    if (!gs || e.pointerId !== pointerId.current) return;
+    const rect = wrapRef.current!.getBoundingClientRect();
+    const p = screenToFt(e.clientX - rect.left, e.clientY - rect.top);
+    switch (gs.kind) {
+      case 'drawMove': {
+        const last = gs.stroke[gs.stroke.length - 1];
+        if (dist(last, p) > 0.35) {
+          gs.stroke.push(p);
+          setPreview(gs.stroke, { color: shade(teamColor(pieceById.get(gs.pieceId)?.team), 0.2) });
+        }
+        break;
+      }
+      case 'dragPiece': {
+        if (!gs.moved && dist(gs.start, p) < tol * 0.4) return;
+        gs.moved = true;
+        const pn = clampNorm(n(p));
+        update(
+          (d) => {
+            const v = draftVariant(d);
+            if (v) v.initial.positions[gs.pieceId] = pn;
+          },
+          { history: false },
+        );
+        break;
+      }
+      case 'dragBall': {
+        gs.moved = true;
+        const pn = clampNorm(n(p));
+        update(
+          (d) => {
+            const v = draftVariant(d);
+            if (v) v.initial.ball = { pos: pn };
+          },
+          { history: false },
+        );
+        break;
+      }
+      case 'dragWaypoint': {
+        const pn = clampNorm(n(p));
+        update(
+          (d) => {
+            const a = findAction(d, shownStep, gs.actionId);
+            if (a?.type === 'move' && a.points[gs.index]) a.points[gs.index] = pn;
+          },
+          { history: false },
+        );
+        break;
+      }
+      case 'ballLine':
+        gs.to = p;
+        setPreview([gs.from, p], { dash: gs.type === 'pass' });
+        break;
+      case 'ink': {
+        const last = gs.points[gs.points.length - 1];
+        if (dist(last, p) > 0.3) {
+          gs.points.push(p);
+          setPreview(gs.points, { color: inkColor });
+        }
+        break;
+      }
+      case 'zone': {
+        gs.r = dist(gs.center, p);
+        const z = previewZone.current;
+        if (z) {
+          z.visible(true);
+          z.position(gs.center);
+          z.radius({ x: gs.r, y: gs.r });
+          z.stroke(inkColor);
+          z.fill(inkColor + '33');
+          overlayLayer.current?.batchDraw();
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  };
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    const gs = gesture.current;
+    if (e.pointerId !== pointerId.current) return;
+    pointerId.current = null;
+    gesture.current = null;
+    setPreview(null);
+    if (previewZone.current) {
+      previewZone.current.visible(false);
+      overlayLayer.current?.batchDraw();
+    }
+    if (!gs) return;
+    const rect = wrapRef.current!.getBoundingClientRect();
+    const p = screenToFt(e.clientX - rect.left, e.clientY - rect.top);
+
+    switch (gs.kind) {
+      case 'drawMove': {
+        const track = makeTrack(gs.stroke);
+        if (track.length < Math.max(1.5, tol * 0.5)) {
+          select({ kind: 'piece', id: gs.pieceId });
+          return;
+        }
+        const pts = strokeToWaypoints(gs.stroke, Math.max(0.8, 6 / view.k), 6).map((q) => clampNorm(n(q)));
+        let newId = '';
+        update((d) => {
+          const v = draftVariant(d);
+          const s = v?.steps[shownStep];
+          if (!s) return;
+          const prev = s.actions.find((a): a is MoveAction => a.type === 'move' && a.pieceId === gs.pieceId);
+          newId = uid('m');
+          const action: MoveAction = { id: newId, type: 'move', pieceId: gs.pieceId, points: pts, style: prev?.style ?? 'skate', stop: prev?.stop };
+          s.actions = s.actions.filter((a) => !(a.type === 'move' && a.pieceId === gs.pieceId));
+          s.actions.push(action);
+        });
+        select({ kind: 'action', id: newId });
+        haptic('light');
+        return;
+      }
+      case 'dragPiece':
+        if (!gs.moved) select({ kind: 'piece', id: gs.pieceId });
+        return;
+      case 'dragBall': {
+        // Lâchée sur un joueur : il devient porteur.
+        const id = hitPiece(p, 'start');
+        const piece = id ? pieceById.get(id) : undefined;
+        if (piece?.kind === 'player') {
+          update(
+            (d) => {
+              const v = draftVariant(d);
+              if (v) v.initial.ball = { carrier: id };
+            },
+            { history: false },
+          );
+          haptic('light');
+        }
+        return;
+      }
+      case 'dragWaypoint':
+        return;
+      case 'ballLine': {
+        const carrier = stepData?.carrierAtStart;
+        if (!carrier || dist(gs.from, p) < 2) return;
+        let action: Play['variants'][number]['steps'][number]['actions'][number];
+        if (gs.type === 'pass') {
+          let to: string | undefined;
+          let bestD = R + 3.5;
+          for (const piece of play.pieces) {
+            if (piece.id === carrier || piece.kind !== 'player') continue;
+            const e2 = stepData!.endPositions[piece.id];
+            const d = e2 ? dist(e2, p) : Infinity;
+            if (d < bestD) {
+              bestD = d;
+              to = piece.id;
+            }
+          }
+          action = to ? { id: uid('b'), type: 'pass', to } : { id: uid('b'), type: 'pass', target: clampNorm(n(p)) };
+        } else {
+          const side = p.x > L / 2 ? 'right' : 'left';
+          const net = netCenter(g, side);
+          let target = p;
+          let goal = false;
+          if (dist(net, p) < 12) {
+            target = { x: net.x + (side === 'right' ? 1 : -1) * 0.8, y: Math.max(net.y - g.netW / 2 + 0.7, Math.min(net.y + g.netW / 2 - 0.7, p.y)) };
+            goal = true;
+          }
+          action = { id: uid('b'), type: 'shot', target: n(target), goal };
+        }
+        update((d) => {
+          const s = draftVariant(d)?.steps[shownStep];
+          if (!s) return;
+          s.actions = s.actions.filter((a) => a.type === 'move');
+          s.actions.push(action);
+        });
+        select({ kind: 'action', id: action.id });
+        haptic('light');
+        return;
+      }
+      case 'ink': {
+        if (gs.points.length < 3) {
+          const hit = hitAnnotation(p);
+          select(hit ? { kind: 'annotation', id: hit } : null);
+          return;
+        }
+        const pts = strokeToWaypoints(gs.points, 0.25, 200).map(n);
+        update((d) => {
+          annotationsTarget(d)?.push({ id: uid('n'), type: 'ink', color: inkColor, points: pts });
+        });
+        return;
+      }
+      case 'zone': {
+        if (gs.r < 1.5) {
+          const hit = hitAnnotation(p);
+          select(hit ? { kind: 'annotation', id: hit } : null);
+          return;
+        }
+        const r = Math.max(3, gs.r);
+        update((d) => {
+          annotationsTarget(d)?.push({ id: uid('n'), type: 'zone', color: inkColor, pos: n(gs.center), rx: r / L, ry: r / W });
+        });
+        return;
+      }
+      case 'text': {
+        const hit = hitAnnotation(gs.at);
+        if (hit) {
+          select({ kind: 'annotation', id: hit });
+          return;
+        }
+        onRequestText?.(n(gs.at), shownStep);
+        return;
+      }
+      case 'tap': {
+        const arrow = hitArrow(gs.at);
+        if (arrow) {
+          select({ kind: 'action', id: arrow });
+          return;
+        }
+        const ann = hitAnnotation(gs.at);
+        if (ann) {
+          select({ kind: 'annotation', id: ann });
+          return;
+        }
+        select(null);
+        return;
+      }
+    }
+  };
+
+  const onPointerCancel = (e: React.PointerEvent) => {
+    if (e.pointerId !== pointerId.current) return;
+    pointerId.current = null;
+    gesture.current = null;
+    setPreview(null);
+  };
+
+  // --- Rendu ------------------------------------------------------------------
+  const groupProps = {
+    x: view.gx,
+    y: view.gy,
+    scaleX: view.k,
+    scaleY: view.k,
+    rotation: view.rotated ? -90 : 0,
+  };
+  const ghosts = !live && stepData ? stepData.moves : [];
+
+  return (
+    <div
+      ref={wrapRef}
+      className={'board' + (editable && !live ? ' board-edit tool-' + tool : '')}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerCancel}
+    >
+      {size.w > 0 && (
+        <Stage ref={stageRef} width={size.w} height={size.h} listening={false} pixelRatio={Math.min(2, window.devicePixelRatio || 1)}>
+          <Layer listening={false}>
+            <Group {...groupProps}>
+              <RinkShape g={g} floor={settings.floorColor} pxPerFt={view.k} logoRotation={view.rotated ? Math.PI / 2 : 0} />
+            </Group>
+          </Layer>
+          <Layer listening={false}>
+            <Group {...groupProps}>
+              {annotations.map((a) => (
+                <AnnotationNode key={a.id} a={a} cv={cv} textRot={textRot} selected={selection?.kind === 'annotation' && selection.id === a.id} k={view.k} />
+              ))}
+              {arrows.map((a) => {
+                  const selected = selection?.kind === 'action' && selection.id === a.actionId;
+                  const shape = arrowShape(a.pts, a.kind, { stop: a.stop, scale: Math.max(1, 5.5 / view.k) });
+                  const color = selected ? '#ffd23f' : a.kind === 'shot' ? '#fff3b0' : shade(a.color, 0.25);
+                  const sw = Math.max(0.5, 2.6 / view.k) * (selected ? 1.35 : 1);
+                  return (
+                    <Group key={a.id} opacity={a.faint ? 0.3 : live ? 0.55 : 1}>
+                      {shape.lines.map((l, i) => (
+                        <Line key={'o' + i} points={l.points} stroke="rgba(5,10,25,0.55)" strokeWidth={sw * 2.1} dash={l.dash} lineCap="round" lineJoin="round" />
+                      ))}
+                      {shape.lines.map((l, i) => (
+                        <Line key={'l' + i} points={l.points} stroke={color} strokeWidth={sw} dash={l.dash} lineCap="round" lineJoin="round" />
+                      ))}
+                      {shape.head && <Line points={shape.head} closed fill={color} stroke="rgba(5,10,25,0.55)" strokeWidth={sw * 0.5} />}
+                      {shape.bar && <Line points={shape.bar} stroke={color} strokeWidth={sw * 1.6} lineCap="round" />}
+                    </Group>
+                  );
+                })}
+              {ghosts.map((m) => {
+                const piece = pieceById.get(m.pieceId);
+                if (!piece) return null;
+                const end = m.track.pts[m.track.pts.length - 1];
+                return (
+                  <Token key={'g' + m.pieceId} piece={piece} color={teamColor(piece.team)} R={R} textRotation={textRot} showName={false} ghost x={end.x} y={end.y} />
+                );
+              })}
+            </Group>
+          </Layer>
+          <Layer ref={piecesLayer} listening={false}>
+            <Group {...groupProps}>
+              {play.pieces.map((p) => (
+                <Line
+                  key={'t' + p.id}
+                  ref={(node) => {
+                    if (node) trailRefs.current.set(p.id, node);
+                    else trailRefs.current.delete(p.id);
+                  }}
+                  stroke={shade(teamColor(p.team), 0.3)}
+                  strokeWidth={R * 0.9}
+                  opacity={0.22}
+                  lineCap="round"
+                  lineJoin="round"
+                  tension={0.4}
+                />
+              ))}
+              {play.pieces.map((p) => (
+                <Token
+                  key={p.id}
+                  ref={(node) => {
+                    if (node) tokenRefs.current.set(p.id, node);
+                    else tokenRefs.current.delete(p.id);
+                  }}
+                  wedgeRef={(node: Konva.Group | null) => {
+                    if (node) wedgeRefs.current.set(p.id, node);
+                    else wedgeRefs.current.delete(p.id);
+                  }}
+                  piece={p}
+                  color={teamColor(p.team)}
+                  R={R}
+                  textRotation={textRot}
+                  showName={settings.showNames}
+                  selected={selection?.kind === 'piece' && selection.id === p.id}
+                />
+              ))}
+              <Ball ref={ballRef} r={ballR} glowRef={ballGlowRef} />
+              <Group ref={goalRef} visible={false}>
+                <Group rotation={textRot}>
+                  <Text
+                    text="BUT!"
+                    fontFamily="Bebas Neue, Impact, sans-serif"
+                    fontSize={11}
+                    fill="#ffd23f"
+                    stroke="#7a1020"
+                    strokeWidth={0.5}
+                    width={40}
+                    offsetX={20}
+                    offsetY={5.5}
+                    align="center"
+                    shadowColor="#000"
+                    shadowBlur={8}
+                    shadowOpacity={0.6}
+                  />
+                </Group>
+              </Group>
+            </Group>
+          </Layer>
+          <Layer ref={overlayLayer} listening={false}>
+            <Group {...groupProps}>
+              <Line ref={previewLine} visible={false} strokeWidth={Math.max(0.5, 3 / view.k)} lineCap="round" lineJoin="round" />
+              <Circle ref={previewHead} visible={false} radius={1} />
+              <Ellipse ref={previewZone} visible={false} radiusX={1} radiusY={1} strokeWidth={Math.max(0.4, 2 / view.k)} dash={[1.2, 0.8]} />
+              {selectedPts && (
+                <>
+                  {selectedPts.slice(0, -1).map((_, i) => {
+                    const mid = midOfSegment(selectedPts, i);
+                    return <Circle key={'m' + i} x={mid.x} y={mid.y} radius={Math.max(0.9, 7 / view.k)} fill="rgba(255,255,255,0.35)" stroke="#ffd23f" strokeWidth={Math.max(0.2, 1.5 / view.k)} />;
+                  })}
+                  {selectedPts.slice(1).map((pt, i) => (
+                    <Circle key={'w' + i} x={pt.x} y={pt.y} radius={Math.max(1.2, 10 / view.k)} fill="#ffd23f" stroke="#1b1b1b" strokeWidth={Math.max(0.2, 1.5 / view.k)} />
+                  ))}
+                </>
+              )}
+            </Group>
+          </Layer>
+        </Stage>
+      )}
+    </div>
+  );
+}
+
+function AnnotationNode({ a, cv, textRot, selected, k }: { a: Annotation; cv: CompiledVariant; textRot: number; selected: boolean; k: number }) {
+  const sw = Math.max(0.4, 2.4 / k);
+  if (a.type === 'zone' && a.pos) {
+    const c = toFt(a.pos, cv.dims);
+    return (
+      <Ellipse
+        x={c.x}
+        y={c.y}
+        radiusX={(a.rx ?? 0.05) * cv.dims.L}
+        radiusY={(a.ry ?? 0.05) * cv.dims.W}
+        fill={a.color + '30'}
+        stroke={selected ? '#ffffff' : a.color}
+        strokeWidth={sw}
+        dash={[1.4, 0.9]}
+      />
+    );
+  }
+  if (a.type === 'ink' && a.points) {
+    const pts = sampleSpline(a.points.map((p) => toFt(p, cv.dims)), 4);
+    return (
+      <>
+        <Line points={flat(pts)} stroke="rgba(0,0,0,0.45)" strokeWidth={sw * 2.2} lineCap="round" lineJoin="round" />
+        <Line points={flat(pts)} stroke={selected ? '#ffffff' : a.color} strokeWidth={sw * 1.2} lineCap="round" lineJoin="round" />
+      </>
+    );
+  }
+  if (a.type === 'text' && a.pos) {
+    const c = toFt(a.pos, cv.dims);
+    const fs = Math.max(2.6, 15 / k);
+    return (
+      <Group x={c.x} y={c.y} rotation={textRot}>
+        <Text
+          text={a.text ?? ''}
+          fontFamily="Inter Variable, Inter, sans-serif"
+          fontStyle="800"
+          fontSize={fs}
+          fill={a.color}
+          stroke={selected ? '#ffffff' : 'rgba(0,0,0,0.6)'}
+          strokeWidth={fs * 0.06}
+          fillAfterStrokeEnabled
+          align="center"
+          width={fs * 14}
+          offsetX={fs * 7}
+          offsetY={fs * 0.6}
+        />
+      </Group>
+    );
+  }
+  return null;
+}
+
+function midOfSegment(pts: Vec[], i: number): Vec {
+  const s = sampleSpline(pts, 12);
+  return s[i * 12 + 6] ?? lerp(pts[i], pts[i + 1], 0.5);
+}
+
+function clampNorm(p: Vec): Vec {
+  return { x: Math.max(0.01, Math.min(0.99, p.x)), y: Math.max(0.02, Math.min(0.98, p.y)) };
+}
+
+function findAction(d: Play, stepIndex: number, id: string) {
+  const v = draftVariant(d);
+  return v?.steps[stepIndex]?.actions.find((a) => a.id === id);
+}

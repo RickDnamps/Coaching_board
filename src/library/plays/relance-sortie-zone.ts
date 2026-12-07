@@ -1,0 +1,96 @@
+import { away, definePlay, home } from '../dsl';
+
+export default definePlay({
+  id: 'sortie-zone-4c4',
+  title: 'Sortie de zone en 4c4',
+  description: 'Le défenseur récupère derrière notre filet, passe le long de la bande à l’ailier, et le joueur éloigné s’étire vers le centre pour la passe suivante.',
+  category: 'relance',
+  format: '4c4',
+  tags: ['sortie de zone', 'bande', 'repli', 'passe à l’aveugle'],
+  view: 'full',
+  pieces: {
+    C: home('C', 9),
+    A: home('A', 17),
+    D1: home('D', 4),
+    D2: home('D', 7),
+    G: home('G', 30),
+    c2: away('C', 19),
+    a2: away('A', 22),
+    d2: away('D', 3),
+    d3: away('D', 5),
+    g2: away('G', 1),
+  },
+  start: {
+    C: [0.34, 0.6],
+    A: [0.3, 0.14],
+    D1: [0.16, 0.34],
+    D2: [0.18, 0.66],
+    G: [0.085, 0.5],
+    c2: [0.28, 0.62],
+    a2: [0.36, 0.36],
+    d2: [0.6, 0.45],
+    d3: [0.62, 0.72],
+    g2: [0.915, 0.5],
+  },
+  ball: [0.04, 0.42],
+  startCaption: 'La balle est envoyée derrière notre filet. Le 4 va la chercher.',
+  goodNote: 'On sort par la bande, jamais à l’aveugle au centre de notre zone. Le joueur éloigné s’étire pour la passe suivante.',
+  steps: [
+    {
+      caption: 'Le 4 récupère derrière le filet. Le 7 couvre l’autre côté, le 17 s’offre sur la bande.',
+      moves: {
+        D1: [[0.08, 0.3], [0.045, 0.4]],
+        c2: [[0.16, 0.62], [0.1, 0.58]],
+        A: [[0.22, 0.1]],
+        D2: [[0.12, 0.72]],
+        a2: [[0.28, 0.4]],
+        C: [[0.4, 0.6]],
+      },
+    },
+    {
+      caption: 'Le 4 sort du côté libre et passe au 17 le long de la bande. Le 9 s’étire.',
+      moves: {
+        D1: [[0.07, 0.22]],
+        c2: [[0.08, 0.42]],
+        A: [[0.23, 0.09]],
+        a2: [[0.26, 0.3]],
+        C: [[0.5, 0.5], [0.56, 0.4]],
+        d2: { to: [[0.64, 0.44]], style: 'backward' },
+      },
+      pass: 'A',
+      texts: [{ at: [0.15, 0.06], text: 'Appui à la bande', color: '#22d38a' }],
+    },
+    {
+      caption: 'Le 17 se retourne et envoie la balle loin au 9. On est sortis !',
+      moves: {
+        A: [[0.33, 0.1]],
+        a2: [[0.3, 0.2]],
+        C: [[0.64, 0.28]],
+        d2: { to: [[0.72, 0.42]], style: 'backward' },
+        d3: [[0.7, 0.62]],
+        D2: [[0.24, 0.66]],
+      },
+      pass: 'C',
+      zones: [{ at: [0.64, 0.28], r: 0.05, color: '#22d38a' }],
+    },
+  ],
+  bad: [
+    {
+      note: 'Passe à l’aveugle au centre de notre zone : c’est exactement là que l’adversaire attend.',
+      fromStep: 1,
+      steps: [
+        {
+          caption: 'Le 4 lance la balle au centre sans regarder…',
+          moves: { a2: [[0.2, 0.47]], c2: [[0.1, 0.5]] },
+          pass: [0.2, 0.47],
+          texts: [{ at: [0.24, 0.6], text: 'Passe à l’aveugle !', color: '#ff4d63' }],
+        },
+        {
+          caption: 'Interception dans l’enclave : tir direct sur notre filet. But contre nous.',
+          moves: { a2: [[0.17, 0.49]], G: [[0.088, 0.47]], D2: [[0.14, 0.62]] },
+          shot: 'butGauche',
+        },
+      ],
+    },
+  ],
+});

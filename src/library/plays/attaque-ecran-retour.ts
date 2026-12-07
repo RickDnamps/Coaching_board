@@ -1,0 +1,95 @@
+import { away, definePlay, home } from '../dsl';
+
+export default definePlay({
+  id: 'ecran-retour-4c4',
+  title: 'Écran et retour de lancer',
+  description: 'Lancer de la pointe pendant qu’un coéquipier cache la vue du gardien, juste à côté de la zone (jamais dedans). Un autre attend le retour au poteau.',
+  category: 'attaque',
+  format: '4c4',
+  tags: ['écran', 'retour', 'lancer de la pointe', 'zone du gardien'],
+  view: 'right',
+  pieces: {
+    C: home('C', 9),
+    A: home('A', 17),
+    D1: home('D', 4),
+    D2: home('D', 7),
+    G: home('G', 30),
+    c2: away('C', 19),
+    a2: away('A', 22),
+    d2: away('D', 3),
+    d3: away('D', 5),
+    g2: away('G', 1),
+  },
+  start: {
+    C: [0.76, 0.36],
+    A: [0.84, 0.78],
+    D1: [0.64, 0.42],
+    D2: [0.64, 0.68],
+    G: [0.085, 0.5],
+    c2: [0.7, 0.44],
+    a2: [0.72, 0.66],
+    d2: [0.85, 0.5],
+    d3: [0.82, 0.72],
+    g2: [0.915, 0.5],
+  },
+  ball: 'D1',
+  startCaption: 'Le 4 a la balle à la pointe. Le 9 va faire l’écran, le 17 attend en bas.',
+  goodNote: 'L’écran se fait DEVANT la zone du gardien, pas dedans. Et quelqu’un attend toujours le retour.',
+  steps: [
+    {
+      caption: 'Le 9 se plante devant le gardien, juste à l’extérieur de la zone. Le 4 se donne un couloir.',
+      moves: {
+        C: [[0.83, 0.44], [0.872, 0.54]],
+        d2: [[0.855, 0.49]],
+        D1: [[0.66, 0.48]],
+        c2: [[0.69, 0.42]],
+        A: [[0.84, 0.72]],
+        d3: [[0.83, 0.68]],
+      },
+      zones: [{ at: [0.872, 0.54], r: 0.025, color: '#22d38a' }],
+      texts: [{ at: [0.84, 0.3], text: 'Écran hors de la zone', color: '#22d38a' }],
+    },
+    {
+      caption: 'Lancer bas : le gardien ne voit rien. Il bloque… mais laisse un retour. Le 17 arrive au poteau.',
+      moves: { A: [[0.86, 0.66], [0.875, 0.61]], d3: [[0.85, 0.7]], g2: [[0.912, 0.52]] },
+      shot: { at: [0.885, 0.59] },
+    },
+    {
+      caption: 'Le 17 pousse le retour dans le filet. But !',
+      moves: { A: [[0.88, 0.585]], d3: [[0.86, 0.66]] },
+      shot: 'but',
+    },
+  ],
+  bad: [
+    {
+      note: 'Le 9 se place DANS la zone du gardien : même si la balle entre, le but est refusé.',
+      fromStep: 0,
+      steps: [
+        {
+          caption: 'Le 9 va se planter… directement dans la zone du gardien.',
+          moves: {
+            C: [[0.84, 0.42], [0.903, 0.45]],
+            d2: [[0.855, 0.49]],
+            D1: [[0.66, 0.48]],
+            c2: [[0.69, 0.42]],
+            A: [[0.84, 0.72]],
+            d3: [[0.83, 0.68]],
+          },
+          zones: [{ at: [0.912, 0.5], r: 0.025, color: '#ff4d63' }],
+          texts: [{ at: [0.84, 0.3], text: 'Dans la zone !', color: '#ff4d63' }],
+        },
+        {
+          caption: 'Lancer de la pointe, retour au poteau…',
+          moves: { A: [[0.86, 0.66], [0.875, 0.61]], d3: [[0.85, 0.7]], g2: [[0.917, 0.54]] },
+          shot: { at: [0.885, 0.59] },
+        },
+        {
+          caption: 'La balle entre… mais l’arbitre refuse le but : le 9 avait le pied dans la zone.',
+          moves: { A: [[0.88, 0.585]], d3: [[0.86, 0.66]] },
+          shot: { at: [0.935, 0.46] },
+          texts: [{ at: [0.8, 0.22], text: 'Pied dans la zone : but refusé', color: '#ff4d63' }],
+        },
+      ],
+    },
+  ],
+});

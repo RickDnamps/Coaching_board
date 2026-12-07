@@ -37,6 +37,7 @@ import { exportVideo } from './video';
 import { CATEGORY_LABEL } from '../library/meta';
 import { clonePlay } from '../model/factory';
 import { savePlay } from '../state/db';
+import { ApplyLineSheet } from '../team/ApplyLineSheet';
 
 const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
   { id: 'move', label: 'Déplacer', icon: <Hand size={22} /> },
@@ -583,8 +584,11 @@ function PiecesSheet({ open, onClose, play, focusId }: { open: boolean; onClose:
   };
 
   const sorted = [...play.pieces].sort((a, b) => (a.id === focusId ? -1 : b.id === focusId ? 1 : 0));
+  const [lineOpen, setLineOpen] = useState(false);
   return (
-    <Sheet open={open} onClose={onClose} wide>
+    <>
+    <ApplyLineSheet open={lineOpen} onClose={() => setLineOpen(false)} />
+    <Sheet open={open && !lineOpen} onClose={onClose} wide>
       <h3 className="display">Joueurs</h3>
       <p className="sub">Numéro, prénom et « mon joueur » (mis en évidence avec une étoile).</p>
       <div className="row wrap" style={{ marginBottom: 14 }}>
@@ -596,6 +600,9 @@ function PiecesSheet({ open, onClose, play, focusId }: { open: boolean; onClose:
         </button>
         <button className="btn small" onClick={() => addPiece('cone')}>
           🔶 + Cône
+        </button>
+        <button className="btn small primary" onClick={() => setLineOpen(true)}>
+          👥 Prendre une ligne
         </button>
       </div>
       <div className="pieces-list">
@@ -635,6 +642,7 @@ function PiecesSheet({ open, onClose, play, focusId }: { open: boolean; onClose:
         </button>
       </div>
     </Sheet>
+    </>
   );
 }
 

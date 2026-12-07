@@ -1015,3 +1015,218 @@ textarea.text-input {
     display: none;
   }
 }
+
+/* ---------- Mon équipe ---------- */
+.team-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 18px;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: linear-gradient(120deg, rgba(229, 57, 80, 0.22), rgba(12, 20, 40, 0.9));
+  margin-bottom: 18px;
+}
+.roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 8px;
+}
+.roster-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  opacity: 0.55;
+  transition: opacity 0.15s, border-color 0.15s;
+}
+.roster-row.here {
+  opacity: 1;
+  border-color: rgba(34, 211, 138, 0.35);
+}
+.presence {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 2px solid var(--line2);
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: #06281a;
+}
+.roster-row.here .presence {
+  background: var(--green);
+  border-color: var(--green);
+}
+.jersey {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font-weight: 900;
+  font-size: 16px;
+  flex: none;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+}
+.jersey.sm {
+  width: 30px;
+  height: 30px;
+  font-size: 13px;
+  border-width: 1.5px;
+}
+.pname {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font-weight: 800;
+  font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pos {
+  display: flex;
+  gap: 3px;
+  flex: none;
+}
+.pos button {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  font-weight: 900;
+  font-size: 13px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+}
+.pos button.on {
+  background: var(--text);
+  color: #0b1220;
+}
+.star {
+  color: var(--muted);
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.star.on {
+  color: var(--accent);
+}
+.lines-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+.line-card {
+  padding: 10px 12px 12px;
+  border-radius: 18px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--cyan);
+}
+.line-card.k-def,
+.bench-card.k-def {
+  border-left-color: #8b9dff;
+}
+.line-card.k-pp,
+.bench-card.k-pp {
+  border-left-color: var(--green);
+}
+.line-card.k-pk,
+.bench-card.k-pk {
+  border-left-color: var(--red);
+}
+.line-card.k-g,
+.bench-card.k-g {
+  border-left-color: var(--accent);
+}
+.lname {
+  font-weight: 900;
+  font-size: 16px;
+}
+.slots {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+.slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 1.5px dashed var(--line2);
+  text-align: left;
+}
+.slot.filled {
+  border-style: solid;
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.04);
+}
+.slot.absent {
+  border-color: rgba(255, 77, 99, 0.6);
+}
+.slot .role {
+  width: 22px;
+  font-weight: 900;
+  color: var(--muted);
+  font-size: 13px;
+}
+.sname {
+  font-weight: 700;
+}
+.bench {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--bg);
+  padding: calc(var(--safe-top) + 16px) 18px calc(var(--safe-bottom) + 18px);
+  overflow-y: auto;
+}
+.bench-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+}
+.bench-card {
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 6px solid var(--cyan);
+}
+.bench-title {
+  font-family: 'Bebas Neue', Impact, sans-serif;
+  font-size: 30px;
+  margin-bottom: 8px;
+}
+.bench-player {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 24px;
+  font-weight: 800;
+  padding: 4px 0;
+}
+.bench-player .jersey {
+  width: 48px;
+  height: 48px;
+  font-size: 20px;
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

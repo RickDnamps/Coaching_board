@@ -12,3 +12,6 @@ android/local.properties
 *.apk
 *.aab
 release/
+
+# Adresse publique de Carte Dek (voir .env.example)
+.env

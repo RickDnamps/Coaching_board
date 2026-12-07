@@ -1,1 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="12" fill="#0c2a55"/><rect x="4" y="12" width="40" height="24" rx="8" fill="#1d4f91" stroke="#f4f7fb" stroke-width="2"/><line x1="24" y1="12" x2="24" y2="36" stroke="#e3343f" stroke-width="2"/><circle cx="24" cy="24" r="4.5" fill="none" stroke="#e3343f" stroke-width="1.5"/><path d="M11 29 C 16 18, 26 16, 33 21" fill="none" stroke="#ffd23f" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="3 2.6"/><path d="M31.5 17.5 L35.5 21.6 L30 23.4 Z" fill="#ffd23f"/><circle cx="11" cy="29" r="3.4" fill="#e53950" stroke="#fff" stroke-width="1.2"/><circle cx="37" cy="24" r="1.8" fill="#ff8a1f"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#123a73"/><stop offset="1" stop-color="#060e1f"/></linearGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a63ad"/><stop offset="1" stop-color="#173f78"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g id="art">
+    <rect x="76" y="150" width="360" height="212" rx="70" fill="url(#floor)" stroke="#f4f7fb" stroke-width="16"/>
+    <rect x="248" y="158" width="16" height="196" fill="#e3343f"/>
+    <circle cx="256" cy="256" r="40" fill="none" stroke="#e3343f" stroke-width="10"/>
+    <path d="M150 300 C 190 200, 290 190, 352 238" fill="none" stroke="#ffd23f" stroke-width="20" stroke-linecap="round" stroke-dasharray="30 24"/>
+    <path d="M338 206 L382 252 L326 268 Z" fill="#ffd23f"/>
+    <circle cx="150" cy="300" r="34" fill="#e53950" stroke="#ffffff" stroke-width="10"/>
+    <circle cx="392" cy="300" r="16" fill="#ff8a1f" stroke="#7a3200" stroke-width="4"/>
+  </g>
+</svg>

@@ -1,17 +1,550 @@
-import { useEffect } from 'react';
-import { ArrowLeft } from 'lucide-react';
+// « Mon équipe » : joueurs, présences du jour et lignes (attaque, défense, avantage, désavantage).
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Check, CloudDownload, MoreVertical, Plus, RefreshCw, Sparkles, Star, Trash2, Tv, UserPlus, X } from 'lucide-react';
 import { useNav } from '../state/nav';
-import { pushBack } from '../ui/common';
+import { askText, confirmBox, pushBack, Sheet } from '../ui/common';
+import { deleteTeam, listTeams, saveTeam } from './teamDb';
+import type { Line, LineKind, Position, TeamPlayer, TeamRoster } from './types';
+import { ImportSheet } from './ImportSheet';
+import { autoLines, LINE_KIND_EMOJI, LINE_KIND_LABEL, newLine, POSITION_LABEL, resizeLines, slotRoles, usage } from './lines';
+import { FORMAT_LABEL, uid } from '../model/factory';
+import type { Format } from '../model/types';
+import { textOn, useSettings } from '../state/settings';
+import { toast } from '../state/toast';
+
+const LAST_KEY = 'coaching-board-last-team';
 
 export function TeamScreen() {
   const go = useNav((s) => s.go);
+  const [teams, setTeams] = useState<TeamRoster[] | null>(null);
+  const [teamId, setTeamId] = useState<string | null>(localStorage.getItem(LAST_KEY));
+  const [tab, setTab] = useState<'players' | 'lines'>('players');
+  const [importOpen, setImportOpen] = useState(false);
+  const [refresh, setRefresh] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [bench, setBench] = useState(false);
+  const [picker, setPicker] = useState<{ lineId: string; slot: number } | null>(null);
+
+  useEffect(() => {
+    listTeams().then(setTeams);
+  }, []);
   useEffect(() => pushBack(() => go({ name: 'home' })), [go]);
+
+  const team = teams?.find((t) => t.id === teamId) ?? teams?.[0];
+  useEffect(() => {
+    if (team) localStorage.setItem(LAST_KEY, team.id);
+  }, [team]);
+
+  // Modifications + sauvegarde (anti-rebond)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const patch = useCallback(
+    (fn: (t: TeamRoster) => TeamRoster) => {
+      if (!team) return;
+      const next = { ...fn(team), updatedAt: Date.now() };
+      setTeams((list) => (list ?? []).map((t) => (t.id === next.id ? next : t)));
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => saveTeam(next), 300);
+    },
+    [team],
+  );
+
+  const addTeam = async (t: TeamRoster) => {
+    await saveTeam(t);
+    setTeams((list) => [t, ...(list ?? []).filter((x) => x.id !== t.id)]);
+    setTeamId(t.id);
+  };
+
+  const createManual = async () => {
+    const name = await askText('Nom de l’équipe', '', 'ex. Les Raccoons');
+    if (!name) return;
+    await addTeam({ id: uid('t'), name, format: useSettings.getState().lastFormat, players: [], present: [], lines: [], updatedAt: Date.now() });
+  };
+
+  if (teams === null) return <div className="home" />;
+
   return (
-    <div className="home screen-enter">
-      <button className="icon-btn" onClick={() => go({ name: 'home' })} aria-label="Retour">
-        <ArrowLeft size={24} />
-      </button>
-      <h2 className="display">Mon équipe</h2>
+    <div className="home screen-enter team">
+      <header className="home-head">
+        <button className="icon-btn" onClick={() => go({ name: 'home' })} aria-label="Retour">
+          <ArrowLeft size={24} />
+        </button>
+        <div className="brand" style={{ flex: 1, minWidth: 0 }}>
+          <h1 className="display">Mon équipe</h1>
+          <p>{team ? (team.source ? `Carte Dek · ${team.source.label}` : 'Équipe créée à la main') : 'Joueurs, présences et lignes'}</p>
+        </div>
+        {team && (
+          <button className="icon-btn" onClick={() => setMoreOpen(true)} aria-label="Options">
+            <MoreVertical size={22} />
+          </button>
+        )}
+      </header>
+
+      {!team && (
+        <div className="empty" style={{ padding: '40px 20px' }}>
+          <Sparkles size={36} style={{ color: 'var(--accent)' }} />
+          <p style={{ fontWeight: 800, color: 'var(--text)', fontSize: 20, margin: '12px 0 6px' }}>Prépare tes lignes avant le match</p>
+          <p style={{ margin: '0 auto 18px', maxWidth: 460 }}>
+            Importe ton équipe depuis Carte Dek (avec internet), coche les joueurs présents, puis fais tes lignes. À l’aréna, tout est déjà sur la tablette.
+          </p>
+          <div className="row wrap" style={{ justifyContent: 'center' }}>
+            <button className="btn primary" onClick={() => setImportOpen(true)}>
+              <CloudDownload size={20} /> Importer depuis Carte Dek
+            </button>
+            <button className="btn" onClick={createManual}>
+              <UserPlus size={20} /> Créer à la main
+            </button>
+          </div>
+        </div>
+      )}
+
+      {team && (
+        <>
+          {teams.length > 1 && (
+            <div className="filters">
+              {teams.map((t) => (
+                <button key={t.id} className={'chip' + (t.id === team.id ? ' on' : '')} onClick={() => setTeamId(t.id)}>
+                  {t.name}
+                </button>
+              ))}
+            </div>
+          )}
+          <section className="team-head">
+            <div style={{ minWidth: 0 }}>
+              <h2 className="display" style={{ margin: 0, fontSize: 40, lineHeight: 1 }}>
+                {team.name}
+              </h2>
+              <p className="sub" style={{ margin: '4px 0 0' }}>
+                {team.present.length} présent{team.present.length > 1 ? 's' : ''} sur {team.players.length} joueur{team.players.length > 1 ? 's' : ''}
+              </p>
+            </div>
+            <div className="seg" style={{ minWidth: 240 }}>
+              {(['3c3', '4c4', '5c5'] as Format[]).map((f) => (
+                <button key={f} className={team.format === f ? 'on' : ''} onClick={() => patch((t) => ({ ...t, format: f, lines: resizeLines({ ...t, format: f }) }))}>
+                  {f.replace('c', ' c ')}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <div className="section-head">
+            <div className="tabs">
+              <button className={tab === 'players' ? 'on' : ''} onClick={() => setTab('players')}>
+                Présences
+              </button>
+              <button className={tab === 'lines' ? 'on' : ''} onClick={() => setTab('lines')}>
+                Lignes
+              </button>
+            </div>
+            {tab === 'lines' && (
+              <button className="btn" onClick={() => setBench(true)}>
+                <Tv size={18} /> Mode banc
+              </button>
+            )}
+          </div>
+
+          {tab === 'players' && <PlayersTab team={team} patch={patch} />}
+          {tab === 'lines' && <LinesTab team={team} patch={patch} onPick={(lineId, slot) => setPicker({ lineId, slot })} />}
+        </>
+      )}
+
+      <ImportSheet
+        open={importOpen || refresh}
+        existing={refresh ? team : undefined}
+        onClose={() => {
+          setImportOpen(false);
+          setRefresh(false);
+        }}
+        onDone={async (t) => {
+          await addTeam(t);
+          setImportOpen(false);
+          setRefresh(false);
+          toast(`${t.players.length} joueurs importés de Carte Dek`, 'success');
+        }}
+      />
+
+      {team && (
+        <Sheet open={moreOpen} onClose={() => setMoreOpen(false)}>
+          <h3 className="display">{team.name}</h3>
+          <div className="pieces-list">
+            {team.source && (
+              <button
+                className="btn"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setRefresh(true);
+                }}
+              >
+                <RefreshCw size={18} /> Actualiser depuis Carte Dek
+              </button>
+            )}
+            <button
+              className="btn"
+              onClick={async () => {
+                const name = await askText('Nom de l’équipe', team.name);
+                if (name) patch((t) => ({ ...t, name }));
+              }}
+            >
+              Renommer
+            </button>
+            <button
+              className="btn"
+              onClick={() => {
+                setMoreOpen(false);
+                setImportOpen(true);
+              }}
+            >
+              <CloudDownload size={18} /> Importer une autre équipe
+            </button>
+            <button
+              className="btn"
+              onClick={() => {
+                setMoreOpen(false);
+                createManual();
+              }}
+            >
+              <Plus size={18} /> Nouvelle équipe à la main
+            </button>
+            <button
+              className="btn danger"
+              onClick={async () => {
+                if (!(await confirmBox(`Supprimer « ${team.name} » ?`, 'Les joueurs et les lignes de cette équipe seront effacés de l’appareil.', 'Supprimer', true))) return;
+                await deleteTeam(team.id);
+                setTeams((list) => (list ?? []).filter((t) => t.id !== team.id));
+                setMoreOpen(false);
+              }}
+            >
+              <Trash2 size={18} /> Supprimer l’équipe
+            </button>
+          </div>
+        </Sheet>
+      )}
+
+      {team && picker && (
+        <PlayerPicker
+          team={team}
+          line={team.lines.find((l) => l.id === picker.lineId)!}
+          slot={picker.slot}
+          onClose={() => setPicker(null)}
+          onPick={(playerId) => {
+            patch((t) => ({
+              ...t,
+              lines: t.lines.map((l) => (l.id === picker.lineId ? { ...l, slots: l.slots.map((s, i) => (i === picker.slot ? playerId : s)) } : l)),
+            }));
+            setPicker(null);
+          }}
+        />
+      )}
+      {team && bench && <BenchView team={team} onClose={() => setBench(false)} />}
+    </div>
+  );
+}
+
+// --- Présences -------------------------------------------------------------------
+function PlayersTab({ team, patch }: { team: TeamRoster; patch: (fn: (t: TeamRoster) => TeamRoster) => void }) {
+  const color = useSettings((s) => s.homeColor);
+  const sorted = useMemo(
+    () => [...team.players].sort((a, b) => (a.position === 'G' ? 1 : 0) - (b.position === 'G' ? 1 : 0) || (a.number ?? 999) - (b.number ?? 999) || a.name.localeCompare(b.name, 'fr')),
+    [team.players],
+  );
+  const setPlayer = (id: string, p: Partial<TeamPlayer>) => patch((t) => ({ ...t, players: t.players.map((x) => (x.id === id ? { ...x, ...p } : x)) }));
+  const togglePresent = (id: string) =>
+    patch((t) => ({ ...t, present: t.present.includes(id) ? t.present.filter((x) => x !== id) : [...t.present, id] }));
+  const unknown = team.players.filter((p) => p.position === '?').length;
+
+  return (
+    <>
+      <div className="row wrap" style={{ marginBottom: 12 }}>
+        <button className="btn small" onClick={() => patch((t) => ({ ...t, present: t.players.map((p) => p.id) }))}>
+          <Check size={16} /> Tous présents
+        </button>
+        <button className="btn small" onClick={() => patch((t) => ({ ...t, present: [] }))}>
+          <X size={16} /> Aucun
+        </button>
+        <button
+          className="btn small"
+          onClick={async () => {
+            const name = await askText('Ajouter un joueur', '', 'Prénom');
+            if (!name) return;
+            const id = uid('tp');
+            patch((t) => ({ ...t, players: [...t.players, { id, name, position: '?' }], present: [...t.present, id] }));
+          }}
+        >
+          <UserPlus size={16} /> Joueur
+        </button>
+      </div>
+      {unknown > 0 && (
+        <p className="sub" style={{ marginTop: -4 }}>
+          Choisis la position (A, D, G) des joueurs pour faire de meilleures lignes automatiques.
+        </p>
+      )}
+      {team.players.length === 0 && <div className="empty">Aucun joueur. Ajoute-les ou importe l’équipe depuis Carte Dek.</div>}
+      <div className="roster">
+        {sorted.map((p) => {
+          const here = team.present.includes(p.id);
+          return (
+            <div key={p.id} className={'roster-row' + (here ? ' here' : '')}>
+              <button className="presence" onClick={() => togglePresent(p.id)} aria-label={here ? 'Présent' : 'Absent'}>
+                {here ? <Check size={22} strokeWidth={3} /> : null}
+              </button>
+              <button
+                className="jersey"
+                style={{ background: color, color: textOn(color) }}
+                onClick={async () => {
+                  const n = await askText(`Numéro de ${p.name}`, p.number?.toString() ?? '');
+                  if (n !== null) setPlayer(p.id, { number: Number(n.replace(/\D/g, '')) || undefined });
+                }}
+              >
+                {p.number ?? '#'}
+              </button>
+              <button
+                className="pname"
+                onClick={async () => {
+                  const n = await askText('Prénom', p.name);
+                  if (n) setPlayer(p.id, { name: n });
+                }}
+              >
+                {p.name}
+              </button>
+              <div className="pos">
+                {(['A', 'D', 'G'] as Position[]).map((pos) => (
+                  <button key={pos} className={p.position === pos ? 'on' : ''} onClick={() => setPlayer(p.id, { position: p.position === pos ? '?' : pos })} title={POSITION_LABEL[pos]}>
+                    {pos}
+                  </button>
+                ))}
+              </div>
+              <button className={'star' + (p.star ? ' on' : '')} onClick={() => setPlayer(p.id, { star: !p.star })} aria-label="Mon joueur" title="Mon joueur">
+                <Star size={20} fill={p.star ? 'currentColor' : 'none'} />
+              </button>
+              {!p.externalId && (
+                <button
+                  className="icon-btn"
+                  style={{ width: 38, height: 38 }}
+                  onClick={async () => {
+                    if (await confirmBox(`Retirer ${p.name} ?`, undefined, 'Retirer', true))
+                      patch((t) => ({
+                        ...t,
+                        players: t.players.filter((x) => x.id !== p.id),
+                        present: t.present.filter((x) => x !== p.id),
+                        lines: t.lines.map((l) => ({ ...l, slots: l.slots.map((s) => (s === p.id ? null : s)) })),
+                      }));
+                  }}
+                  aria-label="Retirer"
+                >
+                  <Trash2 size={16} />
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+// --- Lignes ---------------------------------------------------------------------------
+function LinesTab({ team, patch, onPick }: { team: TeamRoster; patch: (fn: (t: TeamRoster) => TeamRoster) => void; onPick: (lineId: string, slot: number) => void }) {
+  const byId = new Map(team.players.map((p) => [p.id, p]));
+  const kinds: LineKind[] = ['att', 'def', 'pp', 'pk', 'g'];
+  const color = useSettings((s) => s.homeColor);
+  return (
+    <>
+      <div className="row wrap" style={{ marginBottom: 14 }}>
+        <button
+          className="btn primary"
+          onClick={async () => {
+            if (!team.present.length) return toast('Coche d’abord les joueurs présents');
+            if (team.lines.length && !(await confirmBox('Refaire toutes les lignes ?', 'Les lignes actuelles seront remplacées par des lignes faites avec les joueurs présents.', 'Refaire'))) return;
+            patch((t) => ({ ...t, lines: autoLines(t) }));
+            toast('Lignes créées avec les joueurs présents', 'success');
+          }}
+        >
+          <Sparkles size={18} /> Lignes automatiques
+        </button>
+      </div>
+      {kinds.map((kind) => {
+        const lines = team.lines.filter((l) => l.kind === kind);
+        return (
+          <section key={kind} style={{ marginBottom: 18 }}>
+            <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+              <h3 className="display" style={{ margin: 0, fontSize: 26 }}>
+                {LINE_KIND_EMOJI[kind]} {LINE_KIND_LABEL[kind]}
+              </h3>
+              <button className="btn small" onClick={() => patch((t) => ({ ...t, lines: [...t.lines, newLine(kind, t)] }))}>
+                <Plus size={16} /> Ligne
+              </button>
+            </div>
+            {lines.length === 0 && <div className="empty" style={{ padding: 14 }}>Aucune ligne.</div>}
+            <div className="lines-grid">
+              {lines.map((l) => (
+                <LineCard
+                  key={l.id}
+                  line={l}
+                  roles={slotRoles(kind, team.format)}
+                  byId={byId}
+                  color={color}
+                  present={team.present}
+                  onPick={(slot) => onPick(l.id, slot)}
+                  onRename={async () => {
+                    const name = await askText('Nom de la ligne', l.name);
+                    if (name) patch((t) => ({ ...t, lines: t.lines.map((x) => (x.id === l.id ? { ...x, name } : x)) }));
+                  }}
+                  onDelete={() => patch((t) => ({ ...t, lines: t.lines.filter((x) => x.id !== l.id) }))}
+                />
+              ))}
+            </div>
+          </section>
+        );
+      })}
+      <p className="sub">{FORMAT_LABEL[team.format]} : les cases s’adaptent au format choisi en haut.</p>
+    </>
+  );
+}
+
+function LineCard({
+  line,
+  roles,
+  byId,
+  color,
+  present,
+  onPick,
+  onRename,
+  onDelete,
+}: {
+  line: Line;
+  roles: Position[];
+  byId: Map<string, TeamPlayer>;
+  color: string;
+  present: string[];
+  onPick: (slot: number) => void;
+  onRename: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div className={'line-card k-' + line.kind}>
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <button className="lname" onClick={onRename}>
+          {line.name}
+        </button>
+        <button className="icon-btn" style={{ width: 34, height: 34 }} onClick={onDelete} aria-label="Supprimer la ligne">
+          <X size={16} />
+        </button>
+      </div>
+      <div className="slots">
+        {line.slots.map((id, i) => {
+          const p = id ? byId.get(id) : undefined;
+          const absent = p && !present.includes(p.id);
+          return (
+            <button key={i} className={'slot' + (p ? ' filled' : '') + (absent ? ' absent' : '')} onClick={() => onPick(i)}>
+              <span className="role">{roles[i] ?? '?'}</span>
+              {p ? (
+                <>
+                  <span className="jersey sm" style={{ background: color, color: textOn(color) }}>
+                    {p.number ?? '#'}
+                  </span>
+                  <span className="sname">
+                    {p.name}
+                    {p.star ? ' ★' : ''}
+                  </span>
+                </>
+              ) : (
+                <span className="sname" style={{ color: 'var(--muted)' }}>
+                  Choisir…
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function PlayerPicker({ team, line, slot, onClose, onPick }: { team: TeamRoster; line: Line; slot: number; onClose: () => void; onPick: (id: string | null) => void }) {
+  const role = slotRoles(line.kind, team.format)[slot];
+  const color = useSettings((s) => s.homeColor);
+  const list = [...team.players].sort((a, b) => {
+    const pa = team.present.includes(a.id) ? 0 : 1;
+    const pb = team.present.includes(b.id) ? 0 : 1;
+    const ma = a.position === role ? 0 : a.position === '?' ? 1 : 2;
+    const mb = b.position === role ? 0 : b.position === '?' ? 1 : 2;
+    return pa - pb || ma - mb || usage(team, a.id) - usage(team, b.id) || (a.number ?? 99) - (b.number ?? 99);
+  });
+  return (
+    <Sheet open onClose={onClose}>
+      <h3 className="display">
+        {line.name} · {POSITION_LABEL[role]}
+      </h3>
+      <p className="sub">Les présents d’abord, puis ceux qui jouent le moins.</p>
+      <div className="pieces-list">
+        {line.slots[slot] && (
+          <button className="btn danger" onClick={() => onPick(null)}>
+            Vider la case
+          </button>
+        )}
+        {list.map((p) => {
+          const here = team.present.includes(p.id);
+          const n = usage(team, p.id);
+          return (
+            <button key={p.id} className="btn" style={{ justifyContent: 'flex-start', minHeight: 52, opacity: here ? 1 : 0.5 }} onClick={() => onPick(p.id)}>
+              <span className="jersey sm" style={{ background: color, color: textOn(color) }}>
+                {p.number ?? '#'}
+              </span>
+              <span style={{ flex: 1, textAlign: 'left' }}>
+                {p.name}
+                {p.star ? ' ★' : ''}
+              </span>
+              <span className="badge">{p.position === '?' ? '?' : p.position}</span>
+              {n > 0 && <span className="badge">{n} ligne{n > 1 ? 's' : ''}</span>}
+              {!here && <span className="badge bad">absent</span>}
+            </button>
+          );
+        })}
+      </div>
+    </Sheet>
+  );
+}
+
+// --- Mode banc : gros caractères pour le match ---------------------------------------------
+function BenchView({ team, onClose }: { team: TeamRoster; onClose: () => void }) {
+  const byId = new Map(team.players.map((p) => [p.id, p]));
+  const color = useSettings((s) => s.homeColor);
+  useEffect(() => pushBack(onClose), [onClose]);
+  const order: LineKind[] = ['att', 'def', 'g', 'pp', 'pk'];
+  return (
+    <div className="bench screen-enter">
+      <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
+        <h2 className="display" style={{ margin: 0, fontSize: 40 }}>
+          {team.name}
+        </h2>
+        <button className="icon-btn" onClick={onClose} aria-label="Fermer">
+          <X size={28} />
+        </button>
+      </div>
+      <div className="bench-grid">
+        {order.flatMap((kind) =>
+          team.lines
+            .filter((l) => l.kind === kind)
+            .map((l) => (
+              <div key={l.id} className={'bench-card k-' + kind}>
+                <div className="bench-title">
+                  {LINE_KIND_EMOJI[kind]} {l.name}
+                </div>
+                {l.slots.map((id, i) => {
+                  const p = id ? byId.get(id) : undefined;
+                  return (
+                    <div key={i} className="bench-player">
+                      <span className="jersey" style={{ background: color, color: textOn(color) }}>
+                        {p?.number ?? '–'}
+                      </span>
+                      <span>{p ? p.name : '—'}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )),
+        )}
+      </div>
+      {team.lines.length === 0 && <div className="empty">Aucune ligne pour l’instant.</div>}
     </div>
   );
 }

@@ -328,6 +328,11 @@ export function EditorScreen() {
         <button className="icon-btn" onClick={() => setSheet('more')} aria-label="Plus">
           <MoreVertical size={22} />
         </button>
+        {variant.note && (
+          <div className={'vnote ' + variant.verdict}>
+            <strong>{variant.verdict === 'bad' ? '✗ Pourquoi c’est pas bon :' : '✓ La clé :'}</strong> {variant.note}
+          </div>
+        )}
       </div>
 
       {/* Outils */}
@@ -381,13 +386,6 @@ export function EditorScreen() {
           onRequestText={onRequestText}
           onStage={(s) => (stageRef.current = s)}
         />
-        {variant.verdict === 'bad' && (
-          <div className="verdict-flag">
-            <span className="badge bad" style={{ height: 30, fontSize: 14 }}>
-              ✗ Pas bon{variant.note ? ' — ' + variant.note : ''}
-            </span>
-          </div>
-        )}
         {!live && !selection && hintOn && <div className="hint">{step < 0 ? 'Départ : place les joueurs et glisse la balle sur un joueur' : HINTS[tool]}</div>}
         {videoBusy !== null && (
           <div className="hint">
@@ -444,22 +442,27 @@ export function EditorScreen() {
 
       {/* Légende : bande à elle, juste sous la surface */}
       <div className="ed-caption">
-        <input
-          className={'caption-input' + (live ? ' live' : '')}
-          key={live ? 'live-' + liveStep : 'edit'}
-          readOnly={live}
-          placeholder={step < 0 ? 'Légende du départ (ex. « Mise au jeu en zone offensive »)' : `Légende de l’étape ${step + 1} (affichée pendant la lecture)`}
-          value={live ? liveCaption ?? '' : caption}
-          onChange={(e) => {
-            const v = e.target.value;
-            ed.update((d) => {
-              const vv = draftVariant(d);
-              if (!vv) return;
-              if (step < 0) vv.initial.caption = v;
-              else if (vv.steps[step]) vv.steps[step].caption = v;
-            }, { history: false });
-          }}
-        />
+        {live ? (
+          <div className="caption-live" key={'live-' + liveStep}>
+            {liveCaption ?? ''}
+          </div>
+        ) : (
+          <textarea
+            className="caption-input"
+            rows={1}
+            placeholder={step < 0 ? 'Légende du départ (ex. « Mise au jeu en zone offensive »)' : `Légende de l’étape ${step + 1} (affichée pendant la lecture)`}
+            value={caption}
+            onChange={(e) => {
+              const v = e.target.value.replace(/\s*\n\s*/g, ' ');
+              ed.update((d) => {
+                const vv = draftVariant(d);
+                if (!vv) return;
+                if (step < 0) vv.initial.caption = v;
+                else if (vv.steps[step]) vv.steps[step].caption = v;
+              }, { history: false });
+            }}
+          />
+        )}
       </div>
 
       {/* Étapes et lecture */}

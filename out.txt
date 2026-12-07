@@ -1,0 +1,2 @@
+step 1 min a2->ball 0.66 ft at 0.33 dur 1.37 carrier=[["carried","C","0.00"],["flight",null,"0.20"],["carried","A","1.02"]]
+step 2 min a2->C 1.40 ft at 0.54 dur 2.87 carrier=[["carried","A","0.00"]]

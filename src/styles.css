@@ -394,6 +394,8 @@ select {
 .ed-top {
   grid-area: top;
   display: flex;
+  flex-wrap: wrap;
+  row-gap: 6px;
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
@@ -1284,14 +1286,59 @@ textarea.text-input {
   padding: 6px 10px 0 0;
   min-width: 0;
 }
-.ed-caption .caption-input {
-  height: 42px;
+.ed-caption .caption-input,
+.ed-caption .caption-live {
+  display: block;
+  width: 100%;
+  min-height: 42px;
   border-radius: 12px;
   text-align: center;
   font-size: 15px;
+  line-height: 1.3;
+  padding: 10px 12px;
+}
+.ed-caption textarea.caption-input {
+  height: auto;
+  resize: none;
+  field-sizing: content;
+  max-height: 84px;
+}
+.ed-caption .caption-live {
+  font-weight: 800;
+  font-size: clamp(14px, 1.8vw, 17px);
+  color: #fff;
+  background: rgba(255, 210, 63, 0.1);
+  border: 1px solid rgba(255, 210, 63, 0.35);
+  animation: fade 0.25s ease;
 }
 @media (orientation: portrait), (max-width: 640px) {
   .ed-caption {
     padding: 6px 8px 0;
   }
+}
+
+/* Pourquoi c'est bon / pas bon : une ligne à elle, sous les onglets, jamais sur la surface. */
+.ed-top .vnote {
+  order: 20;
+  flex-basis: 100%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #eef2f8;
+}
+.ed-top .vnote.bad {
+  background: rgba(255, 77, 99, 0.13);
+  border: 1px solid rgba(255, 77, 99, 0.45);
+}
+.ed-top .vnote.bad strong {
+  color: #ff98a6;
+}
+.ed-top .vnote.good {
+  background: rgba(34, 211, 138, 0.1);
+  border: 1px solid rgba(34, 211, 138, 0.4);
+}
+.ed-top .vnote.good strong {
+  color: #6ff0b6;
 }

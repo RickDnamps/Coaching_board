@@ -34,6 +34,8 @@ export interface BoardProps {
   verdictFrame?: boolean;
   /** Force l'orientation (sinon : verticale si le cadre est plus haut que large). */
   forceRotated?: boolean;
+  /** Force le cadrage (sinon : celui du jeu). */
+  forceView?: Play['view'];
 }
 
 interface View {
@@ -57,7 +59,8 @@ type Gesture =
 const MARGIN = 4;
 
 export function Board(props: BoardProps) {
-  const { play, variant, cv, step, editable, clock, live, timeMap, onRequestText, onStage, forceRotated } = props;
+  const { play, variant, cv, step, editable, clock, live, timeMap, onRequestText, onStage, forceRotated, forceView } = props;
+  const viewMode = forceView ?? play.view;
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const settings = useSettings();
@@ -82,8 +85,8 @@ export function Board(props: BoardProps) {
     const rotated = forceRotated ?? size.h > size.w * 1.05;
     let x0 = -MARGIN;
     let x1 = L + MARGIN;
-    if (play.view === 'left') x1 = L / 2 + 10;
-    if (play.view === 'right') x0 = L / 2 - 10;
+    if (viewMode === 'left') x1 = L / 2 + 10;
+    if (viewMode === 'right') x0 = L / 2 - 10;
     const y0 = -MARGIN;
     const y1 = W + MARGIN;
     const vbW = x1 - x0;
@@ -94,7 +97,7 @@ export function Board(props: BoardProps) {
     }
     const k = Math.max(0.01, Math.min(size.w / vbH, size.h / vbW));
     return { k, rotated, gx: (size.w - vbH * k) / 2 - y0 * k, gy: (size.h - vbW * k) / 2 + x1 * k };
-  }, [size, L, W, play.view, forceRotated]);
+  }, [size, L, W, viewMode, forceRotated]);
 
   const screenToFt = useCallback(
     (sx: number, sy: number): Vec =>
@@ -201,7 +204,8 @@ export function Board(props: BoardProps) {
     };
     onT(clock.t);
     return clock.subscribe(onT);
-  }, [live, clock, cv, timeMap, applyFrame]);
+    // size : les jetons n'existent qu'une fois le cadre mesuré.
+  }, [live, clock, cv, timeMap, applyFrame, size.w, size.h]);
 
   // --- Données d'affichage --------------------------------------------------
   const pieceById = useMemo(() => new Map(play.pieces.map((p) => [p.id, p])), [play.pieces]);

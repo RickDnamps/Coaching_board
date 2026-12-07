@@ -201,7 +201,7 @@ function Hero({ onNew, onLibrary, onOpen }: { onNew: () => void; onLibrary: () =
         </div>
       </div>
       <div className="hero-art">
-        {demo && cv && <Board play={demo} variant={demo.variants[0]} cv={cv} step={-1} clock={clock} live forceRotated={false} />}
+        {demo && cv && <Board play={demo} variant={demo.variants[0]} cv={cv} step={-1} clock={clock} live forceRotated={false} forceView="full" />}
       </div>
     </section>
   );

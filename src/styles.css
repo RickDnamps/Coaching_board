@@ -1230,3 +1230,25 @@ textarea.text-input {
     transform: rotate(360deg);
   }
 }
+
+/* Le canevas ne doit jamais imposer sa largeur à la mise en page. */
+.board > .konvajs-content {
+  position: absolute !important;
+  inset: 0;
+}
+.hero > *,
+.grid > *,
+.ed-board,
+.cmp-board {
+  min-width: 0;
+}
+.home {
+  overflow-x: hidden;
+}
+
+.compare .ed-top {
+  grid-area: auto;
+}
+.cmp-head .verdict {
+  white-space: nowrap;
+}

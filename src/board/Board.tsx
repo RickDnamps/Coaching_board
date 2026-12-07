@@ -912,9 +912,19 @@ function AnnotationNode({ a, cv, textRot, selected, k }: { a: Annotation; cv: Co
   if (a.type === 'text' && a.pos) {
     const c = toFt(a.pos, cv.dims);
     const fs = Math.max(2.6, 15 / k);
+    // Le texte reste dans la surface : largeur limitée par la bande la plus proche (il passe à la
+    // ligne), et décalé vers le centre s'il est collé à la bande. Surface pivotée : l'axe horizontal
+    // de l'écran suit la largeur de la surface.
+    const rotated = textRot !== 0;
+    const along = rotated ? c.y : c.x;
+    const span = rotated ? cv.dims.W : cv.dims.L;
+    const room = Math.min(along, span - along);
+    const width = Math.max(fs * 8, Math.min(fs * 14, 2 * room - 2));
+    const shift = Math.max(0, width / 2 - room + 1) * (along < span / 2 ? 1 : -1);
     return (
       <Group x={c.x} y={c.y} rotation={textRot}>
         <Text
+          x={shift}
           text={a.text ?? ''}
           fontFamily="Inter Variable, Inter, sans-serif"
           fontStyle="800"
@@ -924,8 +934,8 @@ function AnnotationNode({ a, cv, textRot, selected, k }: { a: Annotation; cv: Co
           strokeWidth={fs * 0.06}
           fillAfterStrokeEnabled
           align="center"
-          width={fs * 14}
-          offsetX={fs * 7}
+          width={width}
+          offsetX={width / 2}
           offsetY={fs * 0.6}
         />
       </Group>

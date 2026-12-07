@@ -2,12 +2,12 @@ import { memo, useCallback } from 'react';
 import { Shape } from 'react-konva';
 import type { Context } from 'konva/lib/Context';
 import { goalLineHalfSpan, type RinkGeom } from '../model/rink';
-import { shade } from '../state/settings';
+import { shade, type RinkStyle } from '../state/settings';
 
 interface Props {
   g: RinkGeom;
-  /** Dessiner les lignes bleues (option HBLL). */
-  blueLines?: boolean;
+  /** Style de surface : HBLL (lignes jaunes, cercles en tuiles) ou classique. */
+  rinkStyle?: RinkStyle;
   floor: string;
   /** Pixels par pied (pour les flous, qui ne suivent pas la transformation). */
   pxPerFt: number;
@@ -16,6 +16,34 @@ interface Props {
 }
 
 const RED = '#e3343f';
+const YELLOW = '#f5c518';
+
+/** Cercle « en tuiles » : carrés de 1 pi alignés sur la grille, comme sur les surfaces HBLL. */
+function pixelCircle(c: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string) {
+  c.fillStyle = color;
+  for (let i = Math.floor(cx - r - 1); i <= Math.ceil(cx + r + 1); i++) {
+    for (let j = Math.floor(cy - r - 1); j <= Math.ceil(cy + r + 1); j++) {
+      const d = Math.hypot(i + 0.5 - cx, j + 0.5 - cy);
+      if (Math.abs(d - r) <= 0.62) c.fillRect(i, j, 1, 1);
+    }
+  }
+}
+
+/** Zone du gardien en damier rouge et jaune (rectangle ou demi-cercle selon le réglage). */
+function checkerCrease(c: CanvasRenderingContext2D, g: RinkGeom, gx: number, dirx: number) {
+  const { W } = g;
+  const depth = g.creaseDepth;
+  const half = g.creaseHalfW;
+  for (let k = 0; k < Math.ceil(depth); k++) {
+    for (let j = Math.floor(W / 2 - half); j < Math.ceil(W / 2 + half); j++) {
+      const x = dirx > 0 ? Math.floor(gx) + k : Math.ceil(gx) - k - 1;
+      const inside = g.crease === 'rect' ? true : Math.hypot(x + 0.5 - gx, j + 0.5 - W / 2) <= depth;
+      if (!inside) continue;
+      c.fillStyle = (x + j) % 2 === 0 ? 'rgba(227,52,63,0.9)' : 'rgba(245,197,24,0.9)';
+      c.fillRect(x, j, 1, 1);
+    }
+  }
+}
 const BOARD = 1.7; // épaisseur des bandes (pi)
 
 function roundRect(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -32,8 +60,9 @@ function roundRect(c: CanvasRenderingContext2D, x: number, y: number, w: number,
   c.closePath();
 }
 
-export function drawRink(c: CanvasRenderingContext2D, g: RinkGeom, floor: string, pxPerFt: number, logoRotation = 0, blueLines = false) {
+export function drawRink(c: CanvasRenderingContext2D, g: RinkGeom, floor: string, pxPerFt: number, logoRotation = 0, rinkStyle: RinkStyle = 'hbll') {
   const { L, W } = g;
+  const hbll = rinkStyle === 'hbll';
   c.save();
 
   // Ombre portée de la surface
@@ -68,15 +97,16 @@ export function drawRink(c: CanvasRenderingContext2D, g: RinkGeom, floor: string
   c.fillStyle = floorGrad;
   c.fillRect(0, 0, L, W);
 
-  // Tuiles de sport-court
-  c.lineWidth = 0.08;
-  c.strokeStyle = 'rgba(255,255,255,0.055)';
+  // Tuiles de sport-court (1 pi ; une sur deux quand la surface est petite à l'écran)
+  const tileStep = pxPerFt >= 6 ? 1 : 2;
+  c.lineWidth = 0.07;
+  c.strokeStyle = hbll ? 'rgba(10,30,70,0.18)' : 'rgba(255,255,255,0.055)';
   c.beginPath();
-  for (let x = 2; x < L; x += 2) {
+  for (let x = tileStep; x < L; x += tileStep) {
     c.moveTo(x, 0);
     c.lineTo(x, W);
   }
-  for (let y = 2; y < W; y += 2) {
+  for (let y = tileStep; y < W; y += tileStep) {
     c.moveTo(0, y);
     c.lineTo(L, y);
   }
@@ -97,24 +127,31 @@ export function drawRink(c: CanvasRenderingContext2D, g: RinkGeom, floor: string
   for (const z of g.benchZones) c.strokeRect(z.x0, 0.2, z.x1 - z.x0, 4);
   c.setLineDash([]);
 
-  // Lignes bleues (HBLL : zones défensive, neutre et offensive ; dégagement refusé, pas de hors-jeu)
-  if (blueLines) {
-    c.fillStyle = '#2f6cf6';
-    for (const x of g.blueLines) c.fillRect(x - 0.5, 0, 1, W);
-    c.fillStyle = 'rgba(255,255,255,0.35)';
-    for (const x of g.blueLines) c.fillRect(x - 0.08, 0, 0.16, W);
+  if (hbll) {
+    // HBLL (Mirabel) : lignes de zone JAUNES (la « ligne jaune » du règlement), cercles en tuiles jaunes.
+    c.fillStyle = YELLOW;
+    for (const x of g.blueLines) c.fillRect(x - 0.6, 0, 1.2, W);
+    pixelCircle(c, L / 2, W / 2, g.centerCircleR + 1.5, YELLOW);
+    // petites marques de chaque côté du point central
+    for (const s of [-1, 1]) {
+      c.fillRect(L / 2 + s * 3 - 1, W / 2 - 2.2, 2, 1);
+      c.fillRect(L / 2 + s * 3 - 1, W / 2 + 1.2, 2, 1);
+    }
+    g.dots.slice(1).forEach((d) => pixelCircle(c, d.x, d.y, Math.min(7.5, W * 0.11), YELLOW));
   }
 
   // Ligne centrale
   c.fillStyle = RED;
   c.fillRect(L / 2 - 0.5, 0, 1, W);
 
-  // Cercle central
-  c.lineWidth = 0.5;
-  c.strokeStyle = RED;
-  c.beginPath();
-  c.arc(L / 2, W / 2, g.centerCircleR, 0, Math.PI * 2);
-  c.stroke();
+  // Cercle central (classique)
+  if (!hbll) {
+    c.lineWidth = 0.5;
+    c.strokeStyle = RED;
+    c.beginPath();
+    c.arc(L / 2, W / 2, g.centerCircleR, 0, Math.PI * 2);
+    c.stroke();
+  }
 
   // Lignes des buts
   const span = goalLineHalfSpan(g);
@@ -130,7 +167,10 @@ export function drawRink(c: CanvasRenderingContext2D, g: RinkGeom, floor: string
   for (const side of [-1, 1] as const) {
     const gx = side === -1 ? g.goalLineX : L - g.goalLineX;
     const dirx = -side; // vers le centre
-    if (g.crease === 'rect') {
+    if (hbll) {
+      // HBLL : zone devant le filet en tuiles rouges et jaunes
+      checkerCrease(c, g, gx, dirx);
+    } else if (g.crease === 'rect') {
       // zone d'avertissement jaune
       c.lineWidth = 0.3;
       c.strokeStyle = 'rgba(242,194,48,0.85)';
@@ -163,7 +203,8 @@ export function drawRink(c: CanvasRenderingContext2D, g: RinkGeom, floor: string
     c.fillRect(d.x - s / 2, d.y - s / 2, s, s);
   });
 
-  // Logo central
+  // Logo central (classique)
+  if (!hbll) {
   c.save();
   c.translate(L / 2, W / 2);
   c.rotate(logoRotation);
@@ -173,6 +214,7 @@ export function drawRink(c: CanvasRenderingContext2D, g: RinkGeom, floor: string
   c.textBaseline = 'middle';
   c.fillText('DEK', 0, g.centerCircleR * 0.06);
   c.restore();
+  }
 
   c.restore(); // fin du clip
 
@@ -230,10 +272,10 @@ export function drawRink(c: CanvasRenderingContext2D, g: RinkGeom, floor: string
   c.restore();
 }
 
-export const RinkShape = memo(function RinkShape({ g, floor, pxPerFt, logoRotation, blueLines }: Props) {
+export const RinkShape = memo(function RinkShape({ g, floor, pxPerFt, logoRotation, rinkStyle }: Props) {
   const scene = useCallback(
-    (ctx: Context) => drawRink(ctx._context, g, floor, pxPerFt, logoRotation, blueLines),
-    [g, floor, pxPerFt, logoRotation, blueLines],
+    (ctx: Context) => drawRink(ctx._context, g, floor, pxPerFt, logoRotation, rinkStyle),
+    [g, floor, pxPerFt, logoRotation, rinkStyle],
   );
   return <Shape listening={false} perfectDrawEnabled={false} sceneFunc={scene} />;
 });

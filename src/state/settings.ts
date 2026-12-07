@@ -2,13 +2,15 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { CreaseStyle, Format } from '../model/types';
 
+export type RinkStyle = 'hbll' | 'classique';
+
 export interface Settings {
   homeColor: string;
   awayColor: string;
   /** Contour des jetons (vide = automatique). */
   homeAccent: string;
-  /** Lignes bleues sur la surface (comme à la HBLL). */
-  blueLines: boolean;
+  /** Style de la surface : HBLL (Mirabel) ou classique. */
+  rinkStyle: RinkStyle;
   awayAccent: string;
   /** Nom de l'équipe dont viennent nos couleurs (affichage). */
   homeColorsFrom: string;
@@ -25,7 +27,8 @@ export interface Settings {
 
 export const TEAM_COLORS = ['#e53950', '#2f7bff', '#14b37d', '#f5b100', '#8b5cf6', '#ff7a1a', '#f4f4f5', '#111827'];
 export const FLOOR_COLORS = [
-  { id: '#1d4f91', label: 'Bleu dek' },
+  { id: '#2d72cc', label: 'Bleu HBLL' },
+  { id: '#1d4f91', label: 'Bleu foncé' },
   { id: '#2b3340', label: 'Gris anthracite' },
   { id: '#1f6b4a', label: 'Vert' },
   { id: '#7a2433', label: 'Bourgogne' },
@@ -37,10 +40,10 @@ export const useSettings = create<Settings & { set: (p: Partial<Settings>) => vo
       homeColor: '#e53950',
       awayColor: '#f4f4f5',
       homeAccent: '',
-      blueLines: true,
+      rinkStyle: 'hbll',
       awayAccent: '',
       homeColorsFrom: '',
-      floorColor: '#1d4f91',
+      floorColor: '#2d72cc',
       crease: 'rect',
       speed: 1,
       effects: true,
@@ -49,7 +52,17 @@ export const useSettings = create<Settings & { set: (p: Partial<Settings>) => vo
       lastGoalies: true,
       set: (p) => set(p),
     }),
-    { name: 'coaching-board-settings' },
+    {
+      name: 'coaching-board-settings',
+      version: 2,
+      // v1 → v2 : surface au style HBLL (bleu vif de Mirabel) si l'ancien bleu par défaut était gardé.
+      migrate: (old: unknown) => {
+        const s = (old ?? {}) as Record<string, unknown>;
+        if (s.floorColor === '#1d4f91') s.floorColor = '#2d72cc';
+        delete s.blueLines;
+        return s as never;
+      },
+    },
   ),
 );
 

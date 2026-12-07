@@ -41,6 +41,19 @@ export function SettingsSheet({ open, onClose, onRestored }: { open: boolean; on
         </div>
       </div>
       <div className="field">
+        <span className="label">Style de surface</span>
+        <div className="seg">
+          <button className={s.rinkStyle === 'hbll' ? 'on' : ''} onClick={() => s.set({ rinkStyle: 'hbll' })}>
+            HBLL
+            <small>lignes jaunes, tuiles</small>
+          </button>
+          <button className={s.rinkStyle === 'classique' ? 'on' : ''} onClick={() => s.set({ rinkStyle: 'classique' })}>
+            Classique
+            <small>sans lignes de zone</small>
+          </button>
+        </div>
+      </div>
+      <div className="field">
         <span className="label">Zone du gardien (nouveaux jeux)</span>
         <div className="seg">
           <button className={s.crease === 'rect' ? 'on' : ''} onClick={() => s.set({ crease: 'rect' })}>
@@ -50,10 +63,6 @@ export function SettingsSheet({ open, onClose, onRestored }: { open: boolean; on
             Demi-cercle
           </button>
         </div>
-      </div>
-      <div className="toggle">
-        Lignes bleues sur la surface (comme à la HBLL)
-        <Switch on={s.blueLines} onChange={(v) => s.set({ blueLines: v })} />
       </div>
       <div className="toggle">
         Effets (traînées, « BUT! », vibrations)

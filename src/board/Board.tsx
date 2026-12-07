@@ -765,7 +765,7 @@ export function Board(props: BoardProps) {
         <Stage ref={stageRef} width={size.w} height={size.h} listening={false} pixelRatio={Math.min(2, window.devicePixelRatio || 1)}>
           <Layer listening={false}>
             <Group {...groupProps}>
-              <RinkShape g={g} floor={settings.floorColor} blueLines={settings.blueLines} pxPerFt={view.k} logoRotation={view.rotated ? Math.PI / 2 : 0} />
+              <RinkShape g={g} floor={settings.floorColor} rinkStyle={settings.rinkStyle} pxPerFt={view.k} logoRotation={view.rotated ? Math.PI / 2 : 0} />
             </Group>
           </Layer>
           <Layer listening={false}>

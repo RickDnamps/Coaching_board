@@ -1252,3 +1252,27 @@ textarea.text-input {
 .cmp-head .verdict {
   white-space: nowrap;
 }
+
+/* Sous-titres hors de la surface : ils ne cachent jamais les joueurs. */
+.caption-input.live {
+  height: 40px;
+  font-weight: 800;
+  font-size: clamp(14px, 1.8vw, 17px);
+  color: #fff;
+  background: rgba(255, 210, 63, 0.1);
+  border-color: rgba(255, 210, 63, 0.35);
+  animation: fade 0.25s ease;
+}
+.cmp-caption {
+  min-height: 52px;
+  padding: 8px 14px 10px;
+  font-weight: 800;
+  font-size: clamp(14px, 1.8vw, 17px);
+  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-top: 1px solid var(--line);
+  background: rgba(6, 10, 19, 0.55);
+  animation: fade 0.25s ease;
+}

@@ -153,13 +153,9 @@ function Pane({ verdict, title, note, caption, children }: { verdict: 'good' | '
         </span>
         {note && <span className="note">{note}</span>}
       </div>
-      <div className="cmp-board">
-        {children}
-        {caption && (
-          <div className="subtitle" key={caption}>
-            {caption}
-          </div>
-        )}
+      <div className="cmp-board">{children}</div>
+      <div className="cmp-caption" key={caption ?? ''}>
+        {caption ?? ''}
       </div>
     </div>
   );

@@ -81,6 +81,13 @@ export function EditorScreen() {
   const [liveStep, setLiveStep] = useState(-1);
   const [sheet, setSheet] = useState<null | 'pieces' | 'more' | 'bad' | 'share'>(null);
   const stageRef = useRef<Konva.Stage | null>(null);
+  // L'aide en haut de la surface se retire seule pour ne pas cacher les joueurs.
+  const [hintOn, setHintOn] = useState(true);
+  useEffect(() => {
+    setHintOn(true);
+    const t = setTimeout(() => setHintOn(false), 4000);
+    return () => clearTimeout(t);
+  }, [tool, step]);
   const scrubBar = useRef<HTMLDivElement>(null);
   const chipFills = useRef<(HTMLSpanElement | null)[]>([]);
 
@@ -381,14 +388,9 @@ export function EditorScreen() {
             </span>
           </div>
         )}
-        {!live && !selection && <div className="hint">{step < 0 ? 'Départ : place les joueurs et glisse la balle sur un joueur' : HINTS[tool]}</div>}
-        {liveCaption && (
-          <div className="subtitle" key={liveStep}>
-            {liveCaption}
-          </div>
-        )}
+        {!live && !selection && hintOn && <div className="hint">{step < 0 ? 'Départ : place les joueurs et glisse la balle sur un joueur' : HINTS[tool]}</div>}
         {videoBusy !== null && (
-          <div className="hint" style={{ top: 'auto', bottom: 14 }}>
+          <div className="hint">
             Création de la vidéo… {Math.round(videoBusy * 100)} %
           </div>
         )}
@@ -517,7 +519,8 @@ export function EditorScreen() {
             </div>
             {
               <input
-                className="caption-input"
+                className={'caption-input' + (live ? ' live' : '')}
+                key={live ? 'live-' + liveStep : 'edit'}
                 readOnly={live}
                 placeholder={step < 0 ? 'Légende du départ (ex. « Mise au jeu en zone offensive »)' : `Légende de l’étape ${step + 1} (affichée pendant la lecture)`}
                 value={live ? liveCaption ?? '' : caption}

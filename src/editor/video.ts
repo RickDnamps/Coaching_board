@@ -23,9 +23,11 @@ export async function exportVideo(
   const ratio = Math.min(2, Math.max(1, 1280 / stage.width()));
   const w = Math.floor((stage.width() * ratio) / 2) * 2;
   const h = Math.floor((stage.height() * ratio) / 2) * 2;
+  // Bande sous la surface pour le titre et les sous-titres : ils ne cachent jamais les joueurs.
+  const band = overlay ? Math.round(Math.max(64, h * 0.13) / 2) * 2 : 0;
   const canvas = document.createElement('canvas');
   canvas.width = w;
-  canvas.height = h;
+  canvas.height = h + band;
   const ctx = canvas.getContext('2d')!;
 
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
@@ -41,12 +43,12 @@ export async function exportVideo(
     // Laisse React mettre à jour les flèches de l'étape en cours.
     await new Promise((r) => setTimeout(r, 0));
     ctx.fillStyle = '#060a13';
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(0, 0, w, h + band);
     for (const layer of stage.getLayers()) {
       layer.draw();
       ctx.drawImage(layer.getCanvas()._canvas, 0, 0, w, h);
     }
-    if (overlay) drawOverlay(ctx, w, h, overlay.title, overlay.captionAt?.(t));
+    if (overlay) drawBand(ctx, w, h, band, overlay.title, overlay.captionAt?.(t));
     await source.add(i / FPS, 1 / FPS);
     if (i % 5 === 0) onProgress(i / frames);
   }
@@ -56,30 +58,20 @@ export async function exportVideo(
   return new Blob([buf], { type: 'video/mp4' });
 }
 
-function drawOverlay(ctx: CanvasRenderingContext2D, w: number, h: number, title: string, caption?: string) {
-  const s = h / 720;
+function drawBand(ctx: CanvasRenderingContext2D, w: number, top: number, band: number, title: string, caption?: string) {
+  const s = band / 80;
   ctx.save();
-  ctx.font = `800 ${Math.round(26 * s)}px "Inter Variable", Inter, sans-serif`;
-  ctx.textBaseline = 'top';
-  const tw = ctx.measureText(title).width;
-  ctx.fillStyle = 'rgba(6,10,19,0.72)';
-  roundRect(ctx, 16 * s, 14 * s, tw + 28 * s, 44 * s, 12 * s);
+  ctx.fillStyle = '#0d1424';
+  ctx.fillRect(0, top, w, band);
+  ctx.fillStyle = '#ffd23f';
+  ctx.fillRect(0, top, w, Math.max(2, 3 * s));
+  ctx.textBaseline = 'middle';
+  ctx.font = `800 ${Math.round(17 * s)}px "Inter Variable", Inter, sans-serif`;
+  ctx.fillStyle = '#94a0b8';
+  ctx.fillText(title, 18 * s, top + 22 * s, w * 0.9);
+  ctx.font = `800 ${Math.round(24 * s)}px "Inter Variable", Inter, sans-serif`;
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(title, 30 * s, 24 * s);
-  if (caption) {
-    ctx.font = `700 ${Math.round(28 * s)}px "Inter Variable", Inter, sans-serif`;
-    const cw = Math.min(w - 40 * s, ctx.measureText(caption).width + 40 * s);
-    ctx.fillStyle = 'rgba(6,10,19,0.82)';
-    roundRect(ctx, (w - cw) / 2, h - 74 * s, cw, 54 * s, 14 * s);
-    ctx.fillStyle = '#ffffff';
-    ctx.textAlign = 'center';
-    ctx.fillText(caption, w / 2, h - 62 * s, cw - 30 * s);
-  }
+  ctx.textAlign = 'center';
+  if (caption) ctx.fillText(caption, w / 2, top + 54 * s, w - 36 * s);
   ctx.restore();
-}
-
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-  ctx.fill();
 }

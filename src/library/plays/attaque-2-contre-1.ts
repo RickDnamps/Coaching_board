@@ -58,7 +58,7 @@ export default definePlay({
     },
     {
       caption: 'Le 9 descend plus bas que le défenseur et passe en travers. Le gardien a suivi le 9.',
-      moves: { C: [[0.86, 0.3]], d2: [[0.82, 0.33]], g2: [[0.912, 0.44]], A: [[0.85, 0.6]], a2: [[0.7, 0.6]] },
+      moves: { C: [[0.83, 0.24], [0.86, 0.27]], d2: [[0.82, 0.33]], g2: [[0.912, 0.44]], A: [[0.85, 0.6]], a2: [[0.7, 0.6]] },
       pass: 'A',
     },
     {
@@ -95,8 +95,8 @@ export default definePlay({
           caption: 'Le 17 se rapproche du 9… ils sont collés dans le même couloir.',
           moves: {
             C: [[0.68, 0.27]],
-            A: [[0.62, 0.5], [0.8, 0.36]],
-            d2: { to: [[0.76, 0.32]], style: 'backward' },
+            A: [[0.6, 0.5], [0.69, 0.37]],
+            d2: { to: [[0.76, 0.31]], style: 'backward' },
             c2: [[0.54, 0.34]],
             a2: [[0.5, 0.58]],
           },
@@ -107,9 +107,9 @@ export default definePlay({
           ],
         },
         {
-          caption: 'La passe doit passer par le défenseur… interceptée.',
-          moves: { d2: [[0.75, 0.31]] },
-          pass: [0.75, 0.31],
+          caption: 'Le 17 se décolle trop tard : le 3 est entre les deux et coupe la passe. Interceptée.',
+          moves: { A: [[0.73, 0.45]], d2: [[0.721, 0.357]] },
+          pass: [0.721, 0.357],
         },
       ],
     },

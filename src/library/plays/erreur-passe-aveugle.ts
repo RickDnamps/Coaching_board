@@ -64,14 +64,14 @@ export default definePlay({
       steps: [
         {
           caption: 'Le 4 garde la tête basse et lance en travers vers le 7… à l’aveugle.',
-          moves: { c2: [[0.1, 0.24]], a2: [[0.17, 0.56]], G: [[0.09, 0.44]] },
-          pass: [0.17, 0.56],
+          moves: { c2: [[0.1, 0.16]], a2: [[0.135, 0.55]], G: [[0.085, 0.45]] },
+          pass: [0.13, 0.56],
           texts: [{ at: [0.32, 0.38], text: 'Passe à l’aveugle !', color: RED }],
         },
         {
           caption: 'Leur 22 tire tout de suite, en plein milieu de notre zone : but.',
           shot: 'butGauche',
-          zones: [{ at: [0.17, 0.56], r: 0.04, color: RED }],
+          zones: [{ at: [0.135, 0.55], r: 0.04, color: RED }],
         },
       ],
     },

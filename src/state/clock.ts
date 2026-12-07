@@ -6,6 +6,8 @@ type Listener = (t: number) => void;
 export class Clock {
   t = 0;
   playing = false;
+  /** Export vidéo en cours : l'affichage montre les effets (traînées, but) comme en lecture. */
+  exporting = false;
   /** Fin de la lecture (s). */
   end = 0;
   rate = 1;

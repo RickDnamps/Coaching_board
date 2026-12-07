@@ -77,7 +77,7 @@ export default definePlay({
         },
         {
           caption: 'Le 19 récupère et part seul vers notre filet.',
-          moves: { c2: [[0.52, 0.42]], D1: [[0.6, 0.4]], D2: { to: [[0.58, 0.58]], style: 'backward' } },
+          moves: { c2: [[0.665, 0.45], [0.52, 0.44]], D1: [[0.6, 0.38]], D2: { to: [[0.58, 0.58]], style: 'backward' } },
         },
       ],
     },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newPlay, uid } from './factory';
-import { compileVariant, frameAt, toFt } from './timeline';
-import { makeTrack, pointAtDistance, sampleSpline, strokeToWaypoints } from './geometry';
+import { carriedBallPos, compileVariant, frameAt, frameInStep, toFt } from './timeline';
+import { dist, makeTrack, pointAtDistance, sampleSpline, strokeToWaypoints } from './geometry';
 import type { Play } from './types';
 
 function playWithPass(): Play {
@@ -82,5 +82,55 @@ describe('timeline', () => {
     ];
     const cv = compileVariant(play, v);
     expect(frameAt(cv, cv.total).carrier).toBe(d.id);
+  });
+
+  it('en reculant, le joueur reste face au jeu à la fin du déplacement et à l’étape suivante', () => {
+    const play = newPlay({ title: 't', format: '3c3', goalies: false });
+    const v = play.variants[0];
+    const d = play.pieces.find((p) => p.team === 'home' && p.role === 'D')!;
+    v.initial.ball = { carrier: d.id };
+    v.initial.positions[d.id] = { x: 0.6, y: 0.5 };
+    // Recule vers son filet (vers la gauche) : il doit regarder vers la droite.
+    v.steps[0].actions = [{ id: uid(), type: 'move', pieceId: d.id, points: [{ x: 0.6, y: 0.5 }, { x: 0.4, y: 0.5 }], style: 'backward' }];
+    v.steps.push({ id: uid(), annotations: [], actions: [] });
+    const cv = compileVariant(play, v);
+    const s0 = cv.steps[0];
+    const endOfMove = frameInStep(s0, s0.duration);
+    expect(endOfMove.headings[d.id].x).toBeGreaterThan(0);
+    expect(cv.steps[1].startHeadings[d.id].x).toBeGreaterThan(0);
+    // La balle portée ne saute pas d'un côté à l'autre entre les deux étapes.
+    const next = frameInStep(cv.steps[1], 0);
+    expect(dist(endOfMove.ball, next.ball)).toBeLessThan(0.01);
+    expect(next.ball.x).toBeGreaterThan(next.positions[d.id].x);
+  });
+
+  it('la passe arrive au bâton du receveur, sans saut à la réception', () => {
+    const play = playWithPass();
+    const cv = compileVariant(play, play.variants[0]);
+    const step = cv.steps[0];
+    const flight = step.ballSegs.find((s) => s.kind === 'flight')!;
+    const pick = step.ballSegs.find((s) => s.kind === 'carried' && s.t0 >= flight.t1)!;
+    const a = play.pieces.find((p) => p.team === 'home' && p.role === 'A')!;
+    expect(dist(step.ballTo!, step.endPositions[a.id])).toBeCloseTo(2.1);
+    const before = frameInStep(step, pick.t0 - 1e-3).ball;
+    const after = frameInStep(step, pick.t0 + 1e-3).ball;
+    expect(dist(before, after)).toBeLessThan(0.05);
+    const f = frameInStep(step, step.duration);
+    expect(dist(f.ball, carriedBallPos(f.positions[a.id], f.headings[a.id]))).toBeLessThan(1e-6);
+  });
+
+  it('une passe à soi-même est ignorée et signalée', () => {
+    const play = newPlay({ title: 't', format: '3c3', goalies: false });
+    const v = play.variants[0];
+    const c = play.pieces.find((p) => p.team === 'home' && p.role === 'C')!;
+    v.initial.ball = { carrier: c.id };
+    const pass = { id: uid(), type: 'pass' as const, to: c.id };
+    v.steps[0].actions = [pass];
+    const cv = compileVariant(play, v);
+    const s = cv.steps[0];
+    expect(s.ballAction).toBeUndefined();
+    expect(s.invalidBallAction).toBe(pass);
+    expect(s.ballSegs.some((x) => x.kind === 'flight')).toBe(false);
+    expect(frameAt(cv, cv.total).carrier).toBe(c.id);
   });
 });

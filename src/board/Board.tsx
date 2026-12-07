@@ -36,6 +36,8 @@ export interface BoardProps {
   forceRotated?: boolean;
   /** Force le cadrage (sinon : celui du jeu). */
   forceView?: Play['view'];
+  /** Toucher la surface pendant la lecture en pause ou terminée (retour à l'édition). */
+  onLiveTap?: () => void;
 }
 
 interface View {
@@ -48,8 +50,8 @@ interface View {
 type Gesture =
   | { kind: 'drawMove'; pieceId: string; stroke: Vec[] }
   | { kind: 'dragPiece'; pieceId: string; moved: boolean; start: Vec }
-  | { kind: 'dragBall'; moved: boolean }
-  | { kind: 'dragWaypoint'; actionId: string; index: number }
+  | { kind: 'dragBall'; moved: boolean; start: Vec }
+  | { kind: 'dragWaypoint'; actionId: string; index: number; moved: boolean; start: Vec }
   | { kind: 'ballLine'; type: 'pass' | 'shot'; from: Vec; to: Vec }
   | { kind: 'ink'; points: Vec[] }
   | { kind: 'zone'; center: Vec; r: number }
@@ -59,7 +61,7 @@ type Gesture =
 const MARGIN = 4;
 
 export function Board(props: BoardProps) {
-  const { play, variant, cv, step, editable, clock, live, timeMap, onRequestText, onStage, forceRotated, forceView } = props;
+  const { play, variant, cv, step, editable, clock, live, timeMap, onRequestText, onStage, forceRotated, forceView, onLiveTap } = props;
   const viewMode = forceView ?? play.view;
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -145,7 +147,7 @@ export function Board(props: BoardProps) {
   }, [onStage, size.w, size.h]);
 
   const applyFrame = useCallback(
-    (f: Frame, animating: boolean) => {
+    (f: Frame, animating: boolean, feedback = animating) => {
       for (const [id, node] of tokenRefs.current) {
         const p = f.positions[id];
         if (p) node.position(p);
@@ -180,7 +182,7 @@ export function Board(props: BoardProps) {
           goal.scale({ x: 0.6 + 0.5 * u, y: 0.6 + 0.5 * u });
           goal.opacity(s < 1.1 ? 1 : 1 - (s - 1.1) / 0.5);
           goal.position({ x: f.ball.x > L / 2 ? L - g.goalLineX - 17 : g.goalLineX + 17, y: W / 2 - Math.min(14, W * 0.2) });
-          if (s < 0.05) haptic('heavy');
+          if (s < 0.05 && feedback) haptic('heavy');
         } else goal.visible(false);
       }
       piecesLayer.current?.batchDraw();
@@ -199,7 +201,8 @@ export function Board(props: BoardProps) {
     const onT = (t: number) => {
       const tt = timeMap ? timeMap(t) : t;
       const f = frameAt(cv, tt);
-      applyFrame(f, clock.playing);
+      // Export vidéo : l'horloge avance par seek(), mais les effets doivent paraître.
+      applyFrame(f, clock.playing || clock.exporting, clock.playing);
       setLiveStep((prev) => (prev === f.stepIndex ? prev : f.stepIndex));
     };
     onT(clock.t);
@@ -217,7 +220,8 @@ export function Board(props: BoardProps) {
     const faint = shownStep < 0;
     for (const m of s.moves) {
       const piece = pieceById.get(m.pieceId);
-      const kind: ArrowKind = m.carrying ? 'carry' : m.action.style === 'backward' ? 'backward' : 'skate';
+      // Reculer l'emporte sur « avec la balle » : sinon le zigzag disparaît du schéma.
+      const kind: ArrowKind = m.action.style === 'backward' ? 'backward' : m.carrying ? 'carry' : 'skate';
       list.push({
         id: m.action.id,
         actionId: m.action.id,
@@ -230,17 +234,20 @@ export function Board(props: BoardProps) {
     }
     if (s.ballAction && s.ballFrom && s.ballTo) {
       const passer = s.carrierAtStart ? pieceById.get(s.carrierAtStart) : undefined;
+      // Passe à un coéquipier : la pointe s'arrête au bord de son jeton, sinon le jeton la cache.
+      const receiver = s.ballAction.type === 'pass' && s.ballAction.to ? s.endPositions[s.ballAction.to] : undefined;
+      const tip = receiver ? clipAtCircle(s.ballFrom, s.ballTo, receiver, R + 0.4) : s.ballTo;
       list.push({
         id: s.ballAction.id,
         actionId: s.ballAction.id,
-        pts: [s.ballFrom, s.ballTo],
+        pts: [s.ballFrom, tip],
         kind: s.ballAction.type === 'shot' ? 'shot' : 'pass',
         color: teamColor(passer?.team),
         faint,
       });
     }
     return list;
-  }, [cv, shownStep, pieceById, teamColor]);
+  }, [cv, shownStep, pieceById, teamColor, R]);
 
   const annotations: Annotation[] = useMemo(() => {
     if (shownStep < 0) return variant.initial.annotations;
@@ -270,6 +277,14 @@ export function Board(props: BoardProps) {
 
   const gesture = useRef<Gesture | null>(null);
   const pointerId = useRef<number | null>(null);
+  // Le point d'annulation n'est posé qu'au premier vrai mouvement : un simple toucher
+  // (sélection) ne crée pas d'entrée vide et ne vide pas « Rétablir ».
+  const pendingCheckpoint = useRef(false);
+  const commitCheckpoint = () => {
+    if (!pendingCheckpoint.current) return;
+    pendingCheckpoint.current = false;
+    checkpoint();
+  };
 
   const piecePosAtStart = useCallback(
     (id: string): Vec | undefined => (shownStep < 0 ? cv.initial[id] : stepData?.startPositions[id]),
@@ -353,8 +368,14 @@ export function Board(props: BoardProps) {
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (!editable || live || pointerId.current !== null) return;
+    if (!editable || pointerId.current !== null) return;
+    if (live) {
+      // Lecture en pause ou finie : toucher la surface ramène à l'édition.
+      if (!clock?.playing) onLiveTap?.();
+      return;
+    }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    pendingCheckpoint.current = false;
     const rect = wrapRef.current!.getBoundingClientRect();
     const p = screenToFt(e.clientX - rect.left, e.clientY - rect.top);
     pointerId.current = e.pointerId;
@@ -364,8 +385,8 @@ export function Board(props: BoardProps) {
     if (selectedMove && selectedPts) {
       for (let i = selectedPts.length - 1; i >= 1; i--) {
         if (dist(selectedPts[i], p) < tol) {
-          checkpoint();
-          gesture.current = { kind: 'dragWaypoint', actionId: selectedMove.id, index: i };
+          pendingCheckpoint.current = true;
+          gesture.current = { kind: 'dragWaypoint', actionId: selectedMove.id, index: i, moved: false, start: p };
           return;
         }
       }
@@ -381,7 +402,7 @@ export function Board(props: BoardProps) {
             },
             { history: false },
           );
-          gesture.current = { kind: 'dragWaypoint', actionId: selectedMove.id, index: i + 1 };
+          gesture.current = { kind: 'dragWaypoint', actionId: selectedMove.id, index: i + 1, moved: false, start: p };
           return;
         }
       }
@@ -421,30 +442,52 @@ export function Board(props: BoardProps) {
 
     // Outil « déplacer »
     if (shownStep < 0) {
-      if (dist(cv.initialBall, p) < Math.max(ballR * 1.8, tol * 0.6)) {
-        checkpoint();
-        gesture.current = { kind: 'dragBall', moved: false };
+      const id = hitPiece(p, 'start');
+      const ballD = dist(cv.initialBall, p);
+      const carrierPos = cv.initialCarrier ? cv.initial[cv.initialCarrier] : undefined;
+      // Balle portée : elle colle au porteur. On ne la prend que si le doigt est sur la balle
+      // elle-même (plus près d'elle que du centre du porteur) ; sinon on déplace le joueur.
+      const onBall = carrierPos
+        ? ballD < Math.max(ballR * 1.4, tol * 0.3) && ballD < dist(carrierPos, p)
+        : ballD < Math.max(ballR * 1.8, tol * 0.6) && (!id || ballD < dist(cv.initial[id], p));
+      if (onBall) {
+        pendingCheckpoint.current = true;
+        gesture.current = { kind: 'dragBall', moved: false, start: p };
         return;
       }
-      const id = hitPiece(p, 'start');
       if (id) {
-        checkpoint();
+        pendingCheckpoint.current = true;
         gesture.current = { kind: 'dragPiece', pieceId: id, moved: false, start: p };
         return;
       }
     } else if (stepData) {
-      // Bout d'un déplacement (fantôme)
+      const id = hitPiece(p, 'start');
+      const pieceD = id ? dist(stepData.startPositions[id], p) : Infinity;
+      // Bout d'un déplacement (fantôme) : le plus proche, et seulement s'il est plus près
+      // que le jeton d'un autre joueur (sinon on dessine le déplacement de ce joueur).
+      let ghost: (typeof stepData.moves)[number] | undefined;
+      let ghostD = R + tol * 0.4;
       for (const m of stepData.moves) {
         const end = m.track.pts[m.track.pts.length - 1];
         const start = m.track.pts[0];
-        if (dist(end, p) < R + tol * 0.4 && dist(end, p) < dist(start, p)) {
-          checkpoint();
-          select({ kind: 'action', id: m.action.id });
-          gesture.current = { kind: 'dragWaypoint', actionId: m.action.id, index: m.action.points.length - 1 };
-          return;
+        const d = dist(end, p);
+        if (d < ghostD && d < dist(start, p) && d < pieceD) {
+          ghost = m;
+          ghostD = d;
         }
       }
-      const id = hitPiece(p, 'start');
+      if (ghost) {
+        pendingCheckpoint.current = true;
+        select({ kind: 'action', id: ghost.action.id });
+        gesture.current = {
+          kind: 'dragWaypoint',
+          actionId: ghost.action.id,
+          index: ghost.action.points.length - 1,
+          moved: false,
+          start: p,
+        };
+        return;
+      }
       if (id) {
         gesture.current = { kind: 'drawMove', pieceId: id, stroke: [stepData.startPositions[id]] };
         return;
@@ -470,6 +513,7 @@ export function Board(props: BoardProps) {
       case 'dragPiece': {
         if (!gs.moved && dist(gs.start, p) < tol * 0.4) return;
         gs.moved = true;
+        commitCheckpoint();
         const pn = clampNorm(n(p));
         update(
           (d) => {
@@ -481,7 +525,10 @@ export function Board(props: BoardProps) {
         break;
       }
       case 'dragBall': {
+        // Zone morte : un simple toucher (petit tremblement du doigt) ne déplace rien.
+        if (!gs.moved && dist(gs.start, p) < tol * 0.4) return;
         gs.moved = true;
+        commitCheckpoint();
         const pn = clampNorm(n(p));
         update(
           (d) => {
@@ -493,7 +540,10 @@ export function Board(props: BoardProps) {
         break;
       }
       case 'dragWaypoint': {
+        if (!gs.moved && dist(gs.start, p) < tol * 0.4) return;
+        gs.moved = true;
         const pn = clampNorm(n(p));
+        commitCheckpoint();
         update(
           (d) => {
             const a = findAction(d, shownStep, gs.actionId);
@@ -538,6 +588,7 @@ export function Board(props: BoardProps) {
     if (e.pointerId !== pointerId.current) return;
     pointerId.current = null;
     gesture.current = null;
+    pendingCheckpoint.current = false;
     setPreview(null);
     if (previewZone.current) {
       previewZone.current.visible(false);
@@ -574,6 +625,8 @@ export function Board(props: BoardProps) {
         if (!gs.moved) select({ kind: 'piece', id: gs.pieceId });
         return;
       case 'dragBall': {
+        // Simple toucher : rien ne change.
+        if (!gs.moved) return;
         // Lâchée sur un joueur : il devient porteur.
         const id = hitPiece(p, 'start');
         const piece = id ? pieceById.get(id) : undefined;
@@ -663,7 +716,8 @@ export function Board(props: BoardProps) {
         return;
       }
       case 'tap': {
-        const arrow = hitArrow(gs.at);
+        // Au départ, les flèches de l'étape 1 sont pâles et ne se modifient pas ici.
+        const arrow = shownStep >= 0 ? hitArrow(gs.at) : undefined;
         if (arrow) {
           select({ kind: 'action', id: arrow });
           return;
@@ -683,6 +737,7 @@ export function Board(props: BoardProps) {
     if (e.pointerId !== pointerId.current) return;
     pointerId.current = null;
     gesture.current = null;
+    pendingCheckpoint.current = false;
     setPreview(null);
   };
 
@@ -881,6 +936,23 @@ function AnnotationNode({ a, cv, textRot, selected, k }: { a: Annotation; cv: Co
 function midOfSegment(pts: Vec[], i: number): Vec {
   const s = sampleSpline(pts, 12);
   return s[i * 12 + 6] ?? lerp(pts[i], pts[i + 1], 0.5);
+}
+
+/** Point où le segment from→to entre dans le cercle (c, r) ; `to` s'il n'y entre pas assez loin. */
+function clipAtCircle(from: Vec, to: Vec, c: Vec, r: number): Vec {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const fx = from.x - c.x;
+  const fy = from.y - c.y;
+  const a = dx * dx + dy * dy;
+  const b = 2 * (fx * dx + fy * dy);
+  const cc = fx * fx + fy * fy - r * r;
+  const disc = b * b - 4 * a * cc;
+  if (a < 1e-6 || cc <= 0 || disc < 0) return to;
+  const t = (-b - Math.sqrt(disc)) / (2 * a);
+  // Garde une flèche lisible : si le passeur est collé au receveur, on ne coupe pas.
+  if (t < 0.25 || t > 1) return to;
+  return lerp(from, to, t);
 }
 
 function clampNorm(p: Vec): Vec {

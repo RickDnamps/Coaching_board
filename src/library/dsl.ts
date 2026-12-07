@@ -8,9 +8,18 @@
 //   enclave (slot) ≈ [0,82, 0,5] · pointe (haut de zone) ≈ [0,63, 0,5] · coins ≈ [0,95, 0,1] et [0,95, 0,9]
 //   derrière le filet droit ≈ [0,975, 0,5] · gardien home [0,085, 0,5] · gardien away [0,915, 0,5]
 //   Symétrique à gauche : x' = 1 − x.
+//
+// Tirs au but (shot: 'but' ou 'butGauche') : la cible est calculée, pas écrite à la main.
+//   On suit les positions et le porteur d'étape en étape. Au moment du tir (fin des déplacements
+//   de l'étape), le gardien qui défend ce filet est la pièce de rôle G la plus proche du filet.
+//   Le tir vise le coin du filet du côté OPPOSÉ à ce gardien ; s'il est centré, le coin éloigné
+//   du tireur. La cible reste dans l'ouverture du filet (6 pi) et le tir compte (goal: true).
+//   Pour qu'un but se lise bien, déplacer légèrement le gardien vers le tireur dans l'étape du tir
+//   (ex. moves: { g2: [[0.915, 0.47]] } si le tireur arrive par le haut) : la balle passe alors nettement
+//   à côté de lui. « Centré » = à moins de 0,5 pi du milieu du filet.
 
 import { DEFAULT_RINK, uid } from '../model/factory';
-import { netCenter, rinkGeom } from '../model/rink';
+import { netCenter, rinkGeom, type RinkGeom } from '../model/rink';
 import type { Action, Annotation, Category, Format, Piece, Play, Role, RinkView, Step, Team, Variant, Vec } from '../model/types';
 
 type XY = [number, number];
@@ -78,6 +87,44 @@ export interface PlayDef {
 
 const v = (p: XY): Vec => ({ x: p[0], y: p[1] });
 
+/** Distance (pi) sous laquelle un joueur qui finit son déplacement ramasse une balle libre (cf. timeline). */
+const PICKUP_RADIUS_FT = 4.5;
+/** Écart (pi) du centre sous lequel on considère le gardien centré devant son filet. */
+const GOALIE_CENTERED_FT = 0.5;
+/** Marge (pi) entre la cible d'un but et le poteau. */
+const POST_MARGIN_FT = 0.8;
+
+/** État suivi pendant la construction des étapes (positions normalisées, porteur, balle libre). */
+interface BuildState {
+  pos: Record<string, Vec>;
+  carrier?: string;
+  loose?: Vec;
+}
+
+function initialState(def: PlayDef, startPos: Record<string, Vec>): BuildState {
+  return typeof def.ball === 'string' ? { pos: { ...startPos }, carrier: def.ball } : { pos: { ...startPos }, loose: v(def.ball) };
+}
+
+/**
+ * Cible (normalisée) d'un tir au but : coin du filet opposé au gardien qui le défend,
+ * ou coin éloigné du tireur si le gardien est centré (ou absent).
+ */
+function goalTarget(def: PlayDef, g: RinkGeom, side: 'left' | 'right', st: BuildState): Vec {
+  const n = netCenter(g, side);
+  const ft = (p: Vec): Vec => ({ x: p.x * g.L, y: p.y * g.W });
+  let goalie: Vec | undefined;
+  for (const [id, p] of Object.entries(def.pieces)) {
+    if (p.cone || p.role !== 'G' || !st.pos[id]) continue;
+    const q = ft(st.pos[id]);
+    if (!goalie || Math.hypot(q.x - n.x, q.y - n.y) < Math.hypot(goalie.x - n.x, goalie.y - n.y)) goalie = q;
+  }
+  const shooter = st.carrier && st.pos[st.carrier] ? ft(st.pos[st.carrier]) : undefined;
+  const gy = goalie ? goalie.y - n.y : 0;
+  const sideY = Math.abs(gy) > GOALIE_CENTERED_FT ? -Math.sign(gy) : shooter && shooter.y > n.y ? -1 : 1;
+  const half = g.netW / 2 - POST_MARGIN_FT;
+  return { x: (n.x + (side === 'right' ? POST_MARGIN_FT : -POST_MARGIN_FT)) / g.L, y: (n.y + sideY * half) / g.W };
+}
+
 function buildAnnotations(zones?: StepDef['zones'], texts?: StepDef['texts'], ratio = 2): Annotation[] {
   const out: Annotation[] = [];
   for (const z of zones ?? []) out.push({ id: uid('n'), type: 'zone', color: z.color ?? '#ffd23f', pos: v(z.at), rx: z.r, ry: z.r * ratio });
@@ -85,32 +132,58 @@ function buildAnnotations(zones?: StepDef['zones'], texts?: StepDef['texts'], ra
   return out;
 }
 
-function buildSteps(def: PlayDef, steps: StepDef[], startPos: Record<string, Vec>): Step[] {
-  const pos = { ...startPos };
+function buildSteps(def: PlayDef, steps: StepDef[], st: BuildState): Step[] {
+  const pos = st.pos;
   const rink = DEFAULT_RINK[def.format];
   const g = rinkGeom(rink.lengthFt, rink.widthFt, 'rect');
   const ratio = rink.lengthFt / rink.widthFt;
   return steps.map((s) => {
     const actions: Action[] = [];
+    const moved: string[] = [];
     for (const [id, m] of Object.entries(s.moves ?? {})) {
       if (!pos[id]) throw new Error(`[${def.id}] pièce inconnue : ${id}`);
       const md: MoveDef = Array.isArray(m) ? { to: m } : m;
       const points = [pos[id], ...md.to.map(v)];
       actions.push({ id: uid('m'), type: 'move', pieceId: id, points, style: md.style ?? 'skate', stop: md.stop });
       pos[id] = points[points.length - 1];
+      moved.push(id);
     }
+    let goal = false;
     if (s.pass !== undefined) {
       if (typeof s.pass === 'string') {
         if (!pos[s.pass]) throw new Error(`[${def.id}] receveur inconnu : ${s.pass}`);
         actions.push({ id: uid('b'), type: 'pass', to: s.pass });
-      } else actions.push({ id: uid('b'), type: 'pass', target: v(s.pass) });
+        st.carrier = s.pass;
+        st.loose = undefined;
+      } else {
+        actions.push({ id: uid('b'), type: 'pass', target: v(s.pass) });
+        st.carrier = undefined;
+        st.loose = v(s.pass);
+      }
     }
     if (s.shot) {
+      let target: Vec;
       if (s.shot === 'but' || s.shot === 'butGauche') {
-        const side = s.shot === 'but' ? 'right' : 'left';
-        const n = netCenter(g, side);
-        actions.push({ id: uid('b'), type: 'shot', target: { x: (n.x + (side === 'right' ? 0.8 : -0.8)) / g.L, y: 0.5 + 0.03 }, goal: true });
-      } else actions.push({ id: uid('b'), type: 'shot', target: v(s.shot.at), goal: s.shot.goal });
+        target = goalTarget(def, g, s.shot === 'but' ? 'right' : 'left', st);
+        goal = true;
+        actions.push({ id: uid('b'), type: 'shot', target, goal: true });
+      } else {
+        target = v(s.shot.at);
+        goal = !!s.shot.goal;
+        actions.push({ id: uid('b'), type: 'shot', target, goal: s.shot.goal });
+      }
+      st.carrier = undefined;
+      st.loose = target;
+    }
+    // Balle libre ramassée par un joueur qui finit son déplacement dessus (comme la timeline).
+    if (!st.carrier && st.loose && !goal) {
+      const ball = st.loose;
+      const d = (id: string) => Math.hypot((pos[id].x - ball.x) * g.L, (pos[id].y - ball.y) * g.W);
+      const near = moved.filter((id) => !def.pieces[id]?.cone && d(id) <= PICKUP_RADIUS_FT).sort((a, b) => d(a) - d(b));
+      if (near.length) {
+        st.carrier = near[0];
+        st.loose = undefined;
+      }
     }
     return { id: uid('s'), actions, caption: s.caption, annotations: buildAnnotations(s.zones, s.texts, ratio) };
   });
@@ -135,18 +208,13 @@ export function definePlay(def: PlayDef): Play {
     annotations: buildAnnotations(def.startZones, def.startTexts, ratio),
     caption: def.startCaption,
   };
-  const goodSteps = buildSteps(def, def.steps, startPos);
+  const goodSteps = buildSteps(def, def.steps, initialState(def, startPos));
   const variants: Variant[] = [{ id: `${def.id}-bon`, name: 'Bon jeu', verdict: 'good', note: def.goodNote, initial, steps: goodSteps }];
   (def.bad ?? []).forEach((b, i) => {
-    // Positions au début de l'étape fromStep : rejoue les étapes précédentes.
+    // Les étapes avant fromStep sont reprises ; l'état (positions, porteur) continue ensuite.
     const shared = def.steps.slice(0, b.fromStep);
-    const pos = { ...startPos };
-    for (const s of shared)
-      for (const [id, m] of Object.entries(s.moves ?? {})) {
-        const md: MoveDef = Array.isArray(m) ? { to: m } : m;
-        if (md.to.length) pos[id] = v(md.to[md.to.length - 1]);
-      }
-    const badSteps = [...buildSteps(def, shared, startPos), ...buildSteps(def, b.steps, pos)];
+    const st = initialState(def, startPos);
+    const badSteps = [...buildSteps(def, shared, st), ...buildSteps(def, b.steps, st)];
     variants.push({
       id: `${def.id}-pasbon${i + 1}`,
       name: b.name ?? (def.bad!.length > 1 ? `Pas bon ${i + 1}` : 'Pas bon'),

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { LIBRARY } from './index';
 import { compileVariant, frameAt } from '../model/timeline';
+import { formatOverlap, OVERLAP_FT, playOverlaps } from './inspect';
+import { netCenter, rinkGeom } from '../model/rink';
+
+// Test des jetons qui se chevauchent (seuil OVERLAP_FT, dans ./inspect) : tous les jeux passent.
+// Remettre à true pour le désactiver temporairement; il reste lançable avec :
+//   OVERLAPS=1 npx vitest run src/library/library.test.ts -t chevauch
+const SKIP_OVERLAP_TEST = false;
 
 describe('bibliothèque', () => {
   it('contient des jeux', () => {
@@ -41,6 +48,33 @@ describe('bibliothèque', () => {
           });
           expect(Number.isFinite(cv.total)).toBe(true);
           frameAt(cv, cv.total / 2);
+        }
+      });
+
+      it.skipIf(SKIP_OVERLAP_TEST && import.meta.env.OVERLAPS !== '1')(`aucun jeton ne chevauche un autre au repos (< ${OVERLAP_FT} pi)`, () => {
+        const found = playOverlaps(play).map((o) => formatOverlap(play, o));
+        if (found.length) console.log(found.join('\n'));
+        expect(found).toEqual([]);
+      });
+
+      it('un but vise le coin opposé au gardien (ou le coin éloigné du tireur)', () => {
+        const g = rinkGeom(play.rink.lengthFt, play.rink.widthFt, 'rect');
+        const goalies = play.pieces.filter((p) => p.role === 'G').map((p) => p.id);
+        for (const v of play.variants) {
+          const cv = compileVariant(play, v);
+          cv.steps.forEach((s, i) => {
+            if (s.ballAction?.type !== 'shot' || !s.ballAction.goal || !s.ballTo || !s.carrierAtStart) return;
+            const n = netCenter(g, s.ballTo.x > g.L / 2 ? 'right' : 'left');
+            if (Math.abs(Math.abs(s.ballTo.x - n.x) - 0.8) > 0.01) return; // cible écrite à la main (shot: { at })
+            const msg = `${v.name} étape ${i + 1}`;
+            expect(Math.abs(s.ballTo.y - n.y), msg).toBeLessThan(g.netW / 2);
+            const d = (id: string) => Math.hypot(s.endPositions[id].x - n.x, s.endPositions[id].y - n.y);
+            const goalie = [...goalies].sort((a, b) => d(a) - d(b))[0];
+            const gy = goalie ? s.endPositions[goalie].y - n.y : 0;
+            const shooterY = s.endPositions[s.carrierAtStart].y - n.y;
+            const expected = Math.abs(gy) > 0.5 ? -Math.sign(gy) : shooterY > 0 ? -1 : 1;
+            expect(Math.sign(s.ballTo.y - n.y), msg).toBe(expected);
+          });
         }
       });
 

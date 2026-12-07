@@ -3,11 +3,12 @@ import { away, definePlay, home } from '../dsl';
 export default definePlay({
   id: 'mise-au-jeu-offensive-4c4',
   title: 'Mise au jeu en zone offensive',
-  description: 'Le centre gagne la mise au jeu vers l’arrière, au défenseur à la pointe. Un ailier fonce au filet pendant le lancer pour prendre le retour.',
+  description: 'Le centre gagne la mise au jeu vers l’arrière, au défenseur à la pointe. Un ailier fonce au filet pendant le lancer pour prendre le retour. Pour les ligues qui font des mises au jeu en zone.',
   category: 'miseaujeu',
   format: '4c4',
   tags: ['mise au jeu', 'pointe', 'retour', 'foncer au filet'],
   view: 'right',
+  leagueDependent: true,
   pieces: {
     C: home('C', 9),
     A: home('A', 17),
@@ -45,21 +46,22 @@ export default definePlay({
       caption: '…et la tire vers l’arrière au 4. Le 17 fonce au filet.',
       moves: {
         D1: [[0.67, 0.28]],
-        A: [[0.84, 0.4], [0.87, 0.43]],
+        A: [[0.82, 0.45], [0.875, 0.44]],
         a2: [[0.85, 0.4]],
-        c2: [[0.78, 0.33]],
+        c2: [[0.81, 0.31], [0.78, 0.33]],
+        d2: [[0.86, 0.53]],
         D2: [[0.66, 0.5]],
       },
       pass: 'D1',
     },
     {
       caption: 'Lancer rapide de la pointe. Le gardien bloque… mais laisse un retour.',
-      moves: { D1: [[0.68, 0.34]], c2: [[0.72, 0.34]], C: [[0.82, 0.32]], A: [[0.875, 0.45]], g2: [[0.915, 0.49]] },
-      shot: { at: [0.885, 0.455] },
+      moves: { D1: [[0.68, 0.34]], c2: [[0.72, 0.34]], C: [[0.82, 0.32]], A: [[0.89, 0.43]], g2: [[0.915, 0.485]] },
+      shot: { at: [0.895, 0.48] },
     },
     {
       caption: 'Le 17 est déjà là : il pousse le retour dans le filet. But !',
-      moves: { A: [[0.88, 0.47]] },
+      moves: { A: [[0.88, 0.47]], g2: [[0.915, 0.47]] },
       shot: 'but',
     },
   ],
@@ -70,7 +72,7 @@ export default definePlay({
       steps: [
         {
           caption: 'Le 9 tire la balle au 4… mais le 17 reste sur place à regarder.',
-          moves: { D1: [[0.67, 0.28]], A: { to: [[0.79, 0.4]], stop: true }, a2: [[0.82, 0.42]], c2: [[0.78, 0.33]], D2: [[0.66, 0.5]] },
+          moves: { D1: [[0.67, 0.28]], a2: [[0.82, 0.36]], c2: [[0.81, 0.31], [0.78, 0.33]], d2: [[0.86, 0.53]], D2: [[0.66, 0.5]] },
           pass: 'D1',
           zones: [{ at: [0.86, 0.45], r: 0.035, color: '#ff4d63' }],
           texts: [{ at: [0.86, 0.6], text: 'Personne au filet !', color: '#ff4d63' }],

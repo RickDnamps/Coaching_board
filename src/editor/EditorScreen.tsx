@@ -87,9 +87,17 @@ export function EditorScreen() {
     setHintOn(true);
     const t = setTimeout(() => setHintOn(false), 4000);
     return () => clearTimeout(t);
-  }, [tool, step]);
+  }, [tool, step, live, playing]);
   const scrubBar = useRef<HTMLDivElement>(null);
   const chipFills = useRef<(HTMLSpanElement | null)[]>([]);
+  const stepScroll = useRef<HTMLDivElement>(null);
+  // Export vidéo en cours : les commandes sont bloquées (sinon la vidéo serait gâchée).
+  const exporting = useRef(false);
+
+  // L'étape active reste visible dans la rangée (téléphone : la rangée défile).
+  useEffect(() => {
+    stepScroll.current?.querySelector('.step-chip.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  }, [step, live, liveStep, variant.steps.length]);
 
   // Lecture : suivi de l'étape en cours, barre de progression.
   useEffect(() => {
@@ -122,6 +130,7 @@ export function EditorScreen() {
   }, [clock]);
 
   const togglePlay = () => {
+    if (exporting.current) return;
     if (playing) {
       clock.pause();
       setPlaying(false);
@@ -139,17 +148,33 @@ export function EditorScreen() {
 
   // Bouton retour Android / Échap
   const back = useCallback(async () => {
+    if (exporting.current) return;
     stopLive();
     await flushSave();
     useEditor.getState().close();
     go({ name: 'home', tab: play.source === 'user' ? 'mine' : 'library' });
   }, [go, play.source, stopLive]);
-  useEffect(() => pushBack(back), [back]);
+  // Inscrit une seule fois : se réinscrire (ex. quand un jeu de la bibliothèque devient
+  // une copie à soi) passerait devant une feuille ouverte dans la pile du bouton retour.
+  const backRef = useRef(back);
+  useEffect(() => {
+    backRef.current = back;
+  }, [back]);
+  useEffect(() => pushBack(() => void backRef.current()), []);
+
+  // Lecture en pause ou finie : toucher la surface revient à l'édition, à l'étape affichée.
+  const backToEdit = () => {
+    if (exporting.current) return;
+    const s = liveStep;
+    stopLive();
+    ed.setStep(s);
+  };
 
   // Raccourcis clavier
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'TEXTAREA') return;
+      if (exporting.current) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) useEditor.getState().redo();
@@ -249,6 +274,7 @@ export function EditorScreen() {
     setSheet(null);
     setLive(true);
     setVideoBusy(0);
+    exporting.current = true;
     try {
       const blob = await exportVideo(stage, clock, cv.total, (p) => setVideoBusy(p), {
         title: play.title + (variant.verdict === 'bad' ? ' — ✗ Pas bon' : ''),
@@ -263,15 +289,17 @@ export function EditorScreen() {
       console.error(e);
       toast('La vidéo n’est pas possible sur cet appareil. Partage une image à la place.', 'error');
     } finally {
+      exporting.current = false;
       setVideoBusy(null);
       stopLive();
     }
   };
+  const busy = videoBusy !== null;
 
   return (
     <div className="editor screen-enter">
       {/* Barre du haut */}
-      <div className="ed-top">
+      <div className="ed-top" inert={busy}>
         <button className="icon-btn" onClick={back} aria-label="Retour">
           <ArrowLeft size={24} />
         </button>
@@ -282,7 +310,7 @@ export function EditorScreen() {
               const v = e.target.value;
               ed.update((d) => {
                 d.title = v;
-              }, { history: false });
+              }, { coalesce: 'title' });
             }}
             aria-label="Titre du jeu"
           />
@@ -305,8 +333,8 @@ export function EditorScreen() {
               {v.verdict === 'good' ? '✓' : '✗'} {v.name}
             </button>
           ))}
-          <button className="vtab" onClick={() => setSheet('bad')} title="Ajouter une version « Pas bon »">
-            <Plus size={16} /> <span className="hide-narrow">Pas bon</span>
+          <button className="vtab add-bad" onClick={() => setSheet('bad')} title="Ajouter une version « Pas bon »">
+            <Plus size={16} /> Pas bon
           </button>
         </div>
         {play.variants.length > 1 && (
@@ -336,7 +364,7 @@ export function EditorScreen() {
       </div>
 
       {/* Outils */}
-      <div className="ed-tools">
+      <div className="ed-tools" inert={busy}>
         <div className="tool-group">
           {TOOLS.map((t) => (
             <button
@@ -385,8 +413,12 @@ export function EditorScreen() {
           live={live}
           onRequestText={onRequestText}
           onStage={(s) => (stageRef.current = s)}
+          onLiveTap={backToEdit}
         />
-        {!live && !selection && hintOn && <div className="hint">{step < 0 ? 'Départ : place les joueurs et glisse la balle sur un joueur' : HINTS[tool]}</div>}
+        {!live && !selection && hintOn && (
+          <div className="hint">{step < 0 ? 'Départ : place les joueurs, glisse la balle sur un joueur, puis « + Étape »' : HINTS[tool]}</div>
+        )}
+        {live && !playing && !busy && hintOn && <div className="hint">Touche la surface ou une étape pour modifier</div>}
         {videoBusy !== null && (
           <div className="hint">
             Création de la vidéo… {Math.round(videoBusy * 100)} %
@@ -459,37 +491,43 @@ export function EditorScreen() {
                 if (!vv) return;
                 if (step < 0) vv.initial.caption = v;
                 else if (vv.steps[step]) vv.steps[step].caption = v;
-              }, { history: false });
+              }, { coalesce: `caption:${variant.id}:${step}` });
             }}
           />
         )}
       </div>
 
       {/* Étapes et lecture */}
-      <div className="ed-bottom">
+      <div className="ed-bottom" inert={busy}>
         <div className="timeline">
           <button className="play-btn" onClick={togglePlay} aria-label={playing ? 'Pause' : 'Lecture'}>
             {playing ? <Pause size={26} fill="currentColor" /> : <PlayIcon size={26} fill="currentColor" style={{ marginLeft: 3 }} />}
           </button>
           <div className="steps">
             <div className="step-row">
-              <button className={'step-chip' + (!live && step === -1 ? ' on' : '')} onClick={() => goStep(-1)}>
-                Départ
-              </button>
-              {variant.steps.map((s, i) => (
-                <button
-                  key={s.id}
-                  className={'step-chip' + ((!live && step === i) || (live && liveStep === i) ? ' on' : '')}
-                  onClick={() => goStep(i)}
-                  onContextMenu={async (e) => {
-                    e.preventDefault();
-                    if (variant.steps.length > 1 && (await confirmBox(`Supprimer l’étape ${i + 1} ?`, undefined, 'Supprimer', true))) ed.deleteStep(i);
-                  }}
-                >
-                  {i + 1}
-                  <span className="fill" ref={(el) => void (chipFills.current[i] = el)} />
+              {/* Seules les étapes défilent : « + Étape » reste toujours visible. */}
+              <div className="step-scroll" ref={stepScroll}>
+                <button className={'step-chip' + (!live && step === -1 ? ' on' : '')} onClick={() => goStep(-1)}>
+                  Départ
                 </button>
-              ))}
+                {variant.steps.map((s, i) => (
+                  <button
+                    key={s.id}
+                    className={'step-chip' + ((!live && step === i) || (live && liveStep === i) ? ' on' : '')}
+                    onClick={() => goStep(i)}
+                    onContextMenu={async (e) => {
+                      e.preventDefault();
+                      if (variant.steps.length > 1 && (await confirmBox(`Supprimer l’étape ${i + 1} ?`, undefined, 'Supprimer', true))) {
+                        stopLive();
+                        ed.deleteStep(i);
+                      }
+                    }}
+                  >
+                    {i + 1}
+                    <span className="fill" ref={(el) => void (chipFills.current[i] = el)} />
+                  </button>
+                ))}
+              </div>
               <button
                 className="step-chip add"
                 onClick={() => {
@@ -498,47 +536,51 @@ export function EditorScreen() {
                 }}
                 aria-label="Ajouter une étape"
               >
-                <Plus size={18} />
+                <Plus size={17} /> Étape
               </button>
+            </div>
+            <div className="scrub-row">
+              <div
+                className="scrub"
+                onPointerDown={(e) => {
+                  const el = e.currentTarget;
+                  el.setPointerCapture(e.pointerId);
+                  const seek = (x: number) => {
+                    const r = el.getBoundingClientRect();
+                    clock.pause();
+                    setPlaying(false);
+                    setLive(true);
+                    clock.seek(((x - r.left) / r.width) * cv.total);
+                  };
+                  seek(e.clientX);
+                  el.onpointermove = (ev) => seek(ev.clientX);
+                  el.onpointerup = () => (el.onpointermove = null);
+                }}
+              >
+                <div className="track">
+                  <div className="bar" ref={scrubBar} />
+                </div>
+              </div>
               {step >= 0 && !live && variant.steps.length > 1 && (
                 <button
-                  className="step-chip"
+                  className="step-chip mini"
                   onClick={async () => {
                     if (await confirmBox(`Supprimer l’étape ${step + 1} ?`, 'Ses déplacements, passes et notes seront effacés.', 'Supprimer', true)) ed.deleteStep(step);
                   }}
                   aria-label="Supprimer l'étape"
                   title="Supprimer l'étape"
                 >
-                  <Trash2 size={16} />
+                  <Trash2 size={15} />
                 </button>
               )}
               <button
-                className="step-chip"
+                className="step-chip mini"
                 onClick={() => setSettings({ speed: speed === 1 ? 0.5 : speed === 0.5 ? 1.5 : 1 })}
-                style={{ marginLeft: 'auto' }}
                 title="Vitesse"
+                aria-label="Vitesse"
               >
                 {speed === 1 ? '1×' : speed === 0.5 ? '½×' : '1,5×'}
               </button>
-            </div>
-            <div
-              className="scrub"
-              onPointerDown={(e) => {
-                const el = e.currentTarget;
-                el.setPointerCapture(e.pointerId);
-                const seek = (x: number) => {
-                  const r = el.getBoundingClientRect();
-                  clock.pause();
-                  setPlaying(false);
-                  setLive(true);
-                  clock.seek(((x - r.left) / r.width) * cv.total);
-                };
-                seek(e.clientX);
-                el.onpointermove = (ev) => seek(ev.clientX);
-                el.onpointerup = () => (el.onpointermove = null);
-              }}
-            >
-              <div className="bar" ref={scrubBar} />
             </div>
           </div>
         </div>
@@ -573,11 +615,12 @@ export function EditorScreen() {
 function PiecesSheet({ open, onClose, play, focusId }: { open: boolean; onClose: () => void; play: Play; focusId?: string }) {
   const ed = useEditor.getState();
   const settings = useSettings();
-  const patch = (id: string, p: Partial<Piece>) =>
+  /** coalesce : saisie au clavier (numéro, prénom), une entrée d'annulation par rafale. */
+  const patch = (id: string, p: Partial<Piece>, coalesce?: string) =>
     ed.update((d) => {
       const piece = d.pieces.find((x) => x.id === id);
       if (piece) Object.assign(piece, p);
-    }, { history: false });
+    }, coalesce ? { coalesce: `piece:${id}:${coalesce}` } : undefined);
 
   const addPiece = (kind: 'player' | 'cone', team?: Team) => {
     const id = uid(kind === 'cone' ? 'c' : team === 'home' ? 'h' : 'a');
@@ -630,10 +673,10 @@ function PiecesSheet({ open, onClose, play, focusId }: { open: boolean; onClose:
                 style={{ width: 70, textAlign: 'center' }}
                 inputMode="numeric"
                 value={p.number ?? ''}
-                onChange={(e) => patch(p.id, { number: e.target.value === '' ? undefined : Number(e.target.value.replace(/\D/g, '').slice(0, 2)) })}
+                onChange={(e) => patch(p.id, { number: e.target.value === '' ? undefined : Number(e.target.value.replace(/\D/g, '').slice(0, 2)) }, 'number')}
                 aria-label="Numéro"
               />
-              <input className="text-input" style={{ flex: 1, minWidth: 0 }} placeholder={p.role === 'G' ? 'Gardien' : 'Prénom'} value={p.name ?? ''} onChange={(e) => patch(p.id, { name: e.target.value || undefined })} />
+              <input className="text-input" style={{ flex: 1, minWidth: 0 }} placeholder={p.role === 'G' ? 'Gardien' : 'Prénom'} value={p.name ?? ''} onChange={(e) => patch(p.id, { name: e.target.value || undefined }, 'name')} />
               <button className={'btn small' + (p.star ? ' primary' : '')} onClick={() => patch(p.id, { star: !p.star })} title="Mon joueur">
                 ★
               </button>
@@ -741,7 +784,7 @@ function MoreSheet({ open, onClose, play, onDeleted }: { open: boolean; onClose:
               ed.update((d) => {
                 const vv = d.variants.find((x) => x.id === variant.id);
                 if (vv) vv.note = v;
-              }, { history: false });
+              }, { coalesce: `note:${variant.id}` });
             }}
           />
         </div>
@@ -811,6 +854,8 @@ function MoreSheet({ open, onClose, play, onDeleted }: { open: boolean; onClose:
         <button
           className="btn"
           onClick={async () => {
+            // Enregistre d'abord l'original : ouvrir la copie annulerait sa sauvegarde en attente.
+            await flushSave();
             const copy = clonePlay(play, { title: play.title + ' (copie)' });
             await savePlay(copy);
             ed.open(copy);

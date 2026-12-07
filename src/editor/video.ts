@@ -37,20 +37,26 @@ export async function exportVideo(
 
   const hold = 0.8; // image figée au début et à la fin
   const frames = Math.ceil((total + hold * 2) * FPS);
-  for (let i = 0; i < frames; i++) {
-    const t = Math.max(0, Math.min(total, i / FPS - hold));
-    clock.seek(t);
-    // Laisse React mettre à jour les flèches de l'étape en cours.
-    await new Promise((r) => setTimeout(r, 0));
-    ctx.fillStyle = '#060a13';
-    ctx.fillRect(0, 0, w, h + band);
-    for (const layer of stage.getLayers()) {
-      layer.draw();
-      ctx.drawImage(layer.getCanvas()._canvas, 0, 0, w, h);
+  // Les effets (traînées, lueur de la balle, « BUT! ») suivent l'horloge comme en lecture.
+  clock.exporting = true;
+  try {
+    for (let i = 0; i < frames; i++) {
+      const t = Math.max(0, Math.min(total, i / FPS - hold));
+      clock.seek(t);
+      // Laisse React mettre à jour les flèches de l'étape en cours.
+      await new Promise((r) => setTimeout(r, 0));
+      ctx.fillStyle = '#060a13';
+      ctx.fillRect(0, 0, w, h + band);
+      for (const layer of stage.getLayers()) {
+        layer.draw();
+        ctx.drawImage(layer.getCanvas()._canvas, 0, 0, w, h);
+      }
+      if (overlay) drawBand(ctx, w, h, band, overlay.title, overlay.captionAt?.(t));
+      await source.add(i / FPS, 1 / FPS);
+      if (i % 5 === 0) onProgress(i / frames);
     }
-    if (overlay) drawBand(ctx, w, h, band, overlay.title, overlay.captionAt?.(t));
-    await source.add(i / FPS, 1 / FPS);
-    if (i % 5 === 0) onProgress(i / frames);
+  } finally {
+    clock.exporting = false;
   }
   await output.finalize();
   onProgress(1);

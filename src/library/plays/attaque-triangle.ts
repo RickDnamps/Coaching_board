@@ -45,10 +45,10 @@ export default definePlay({
       caption: 'Le triangle tourne : le 9 monte dans l’enclave, le 17 file au poteau opposé.',
       moves: {
         D: [[0.67, 0.36]],
-        c2: [[0.7, 0.37]],
+        c2: [[0.7, 0.44]],
         C: [[0.83, 0.38], [0.8, 0.45]],
-        d2: [[0.86, 0.47]],
-        A: [[0.86, 0.72], [0.87, 0.64]],
+        d2: [[0.86, 0.58]],
+        A: [[0.88, 0.8], [0.88, 0.64]],
         a2: [[0.85, 0.7]],
       },
       pass: 'C',
@@ -56,7 +56,7 @@ export default definePlay({
     },
     {
       caption: 'Tir sur réception de l’enclave. But !',
-      moves: { C: [[0.82, 0.46]], d2: [[0.855, 0.48]] },
+      moves: { C: [[0.82, 0.46]], d2: [[0.855, 0.56]], g2: [[0.915, 0.475]] },
       shot: 'but',
     },
   ],
@@ -66,8 +66,8 @@ export default definePlay({
       fromStep: 0,
       steps: [
         {
-          caption: 'Le 9 descend le long de la bande… il se colle sur la même ligne que le 17.',
-          moves: { C: [[0.9, 0.6], [0.9, 0.86]], d2: [[0.85, 0.79]], a2: [[0.79, 0.72]], c2: [[0.7, 0.6]] },
+          caption: 'Le 9 descend dans le coin… il se colle sur la même ligne que le 17.',
+          moves: { C: [[0.85, 0.5], [0.89, 0.86]], d2: [[0.85, 0.79]], a2: [[0.79, 0.72]], c2: [[0.7, 0.6]] },
           texts: [
             { at: [0.85, 0.93], text: 'Même ligne !', color: '#ff4d63' },
             { at: [0.8, 0.4], text: 'Enclave vide', color: '#ff4d63' },

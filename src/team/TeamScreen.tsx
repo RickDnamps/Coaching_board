@@ -6,11 +6,13 @@ import { askText, confirmBox, pushBack, Sheet } from '../ui/common';
 import { deleteTeam, listTeams, saveTeam } from './teamDb';
 import type { Line, LineKind, Position, TeamPlayer, TeamRoster } from './types';
 import { ImportSheet } from './ImportSheet';
-import { autoLines, LINE_KIND_EMOJI, LINE_KIND_LABEL, newLine, POSITION_LABEL, resizeLines, slotRoles, usage } from './lines';
+import { assignSlot, autoLines, hiddenByFormat, LINE_KIND_EMOJI, LINE_KIND_LABEL, newLine, parseJersey, POSITION_LABEL, resizeLines, slotRoles, usage, visibleSlots } from './lines';
 import { FORMAT_LABEL, uid } from '../model/factory';
 import type { Format } from '../model/types';
 import { textOn, useSettings } from '../state/settings';
 import { toast } from '../state/toast';
+import { useEditor } from '../state/editor';
+import './team.css';
 
 const LAST_KEY = 'coaching-board-last-team';
 
@@ -28,7 +30,9 @@ export function TeamScreen() {
   useEffect(() => {
     listTeams().then(setTeams);
   }, []);
-  useEffect(() => pushBack(() => go({ name: 'home' })), [go]);
+  // Venu de l'éditeur (« Prendre une ligne ») : le retour ramène au jeu encore ouvert.
+  const leave = useCallback(() => go(useEditor.getState().play ? { name: 'editor' } : { name: 'home' }), [go]);
+  useEffect(() => pushBack(leave), [leave]);
 
   const team = teams?.find((t) => t.id === teamId) ?? teams?.[0];
   useEffect(() => {
@@ -60,12 +64,28 @@ export function TeamScreen() {
     await addTeam({ id: uid('t'), name, format: useSettings.getState().lastFormat, players: [], present: [], lines: [], updatedAt: Date.now() });
   };
 
+  // Les joueurs en trop restent en réserve (cachés) dans les lignes : rien n'est effacé.
+  const changeFormat = async (f: Format) => {
+    if (!team || f === team.format) return;
+    const hidden = hiddenByFormat(team, f) - hiddenByFormat(team, team.format);
+    if (
+      hidden > 0 &&
+      !(await confirmBox(
+        `Passer en ${f.replace('c', ' c ')} ?`,
+        `${hidden} case${hidden > 1 ? 's' : ''} remplie${hidden > 1 ? 's' : ''} ne ${hidden > 1 ? 'seront' : 'sera'} plus dans les lignes. Les joueurs reviendront si tu remets ${team.format.replace('c', ' c ')}.`,
+        'Changer',
+      ))
+    )
+      return;
+    patch((t) => ({ ...t, format: f, lines: resizeLines(t, f) }));
+  };
+
   if (teams === null) return <div className="home" />;
 
   return (
     <div className="home screen-enter team">
       <header className="home-head">
-        <button className="icon-btn" onClick={() => go({ name: 'home' })} aria-label="Retour">
+        <button className="icon-btn" onClick={leave} aria-label="Retour">
           <ArrowLeft size={24} />
         </button>
         <div className="brand" style={{ flex: 1, minWidth: 0 }}>
@@ -119,7 +139,7 @@ export function TeamScreen() {
             </div>
             <div className="seg" style={{ minWidth: 240 }}>
               {(['3c3', '4c4', '5c5'] as Format[]).map((f) => (
-                <button key={f} className={team.format === f ? 'on' : ''} onClick={() => patch((t) => ({ ...t, format: f, lines: resizeLines({ ...t, format: f }) }))}>
+                <button key={f} className={team.format === f ? 'on' : ''} onClick={() => changeFormat(f)}>
                   {f.replace('c', ' c ')}
                 </button>
               ))}
@@ -228,7 +248,7 @@ export function TeamScreen() {
           onPick={(playerId) => {
             patch((t) => ({
               ...t,
-              lines: t.lines.map((l) => (l.id === picker.lineId ? { ...l, slots: l.slots.map((s, i) => (i === picker.slot ? playerId : s)) } : l)),
+              lines: t.lines.map((l) => (l.id === picker.lineId ? assignSlot(l, picker.slot, playerId, t.format) : l)),
             }));
             setPicker(null);
           }}
@@ -257,7 +277,14 @@ function PlayersTab({ team, patch }: { team: TeamRoster; patch: (fn: (t: TeamRos
         <button className="btn small" onClick={() => patch((t) => ({ ...t, present: t.players.map((p) => p.id) }))}>
           <Check size={16} /> Tous présents
         </button>
-        <button className="btn small" onClick={() => patch((t) => ({ ...t, present: [] }))}>
+        <button
+          className="btn small"
+          onClick={async () => {
+            const n = team.present.length;
+            if (n && !(await confirmBox(`Décocher ${n > 1 ? `les ${n} présents` : 'le présent'} ?`, 'Il faudra recocher chaque joueur présent.', 'Tout décocher', true))) return;
+            patch((t) => ({ ...t, present: [] }));
+          }}
+        >
           <X size={16} /> Aucun
         </button>
         <button
@@ -291,7 +318,7 @@ function PlayersTab({ team, patch }: { team: TeamRoster; patch: (fn: (t: TeamRos
                 style={{ background: color, color: textOn(color) }}
                 onClick={async () => {
                   const n = await askText(`Numéro de ${p.name}`, p.number?.toString() ?? '');
-                  if (n !== null) setPlayer(p.id, { number: Number(n.replace(/\D/g, '')) || undefined });
+                  if (n !== null) setPlayer(p.id, { number: parseJersey(n) });
                 }}
               >
                 {p.number ?? '#'}
@@ -388,7 +415,10 @@ function LinesTab({ team, patch, onPick }: { team: TeamRoster; patch: (fn: (t: T
                     const name = await askText('Nom de la ligne', l.name);
                     if (name) patch((t) => ({ ...t, lines: t.lines.map((x) => (x.id === l.id ? { ...x, name } : x)) }));
                   }}
-                  onDelete={() => patch((t) => ({ ...t, lines: t.lines.filter((x) => x.id !== l.id) }))}
+                  onDelete={async () => {
+                    if (!(await confirmBox(`Supprimer « ${l.name} » ?`, 'Les joueurs placés dans cette ligne n’y seront plus.', 'Supprimer', true))) return;
+                    patch((t) => ({ ...t, lines: t.lines.filter((x) => x.id !== l.id) }));
+                  }}
                 />
               ))}
             </div>
@@ -425,12 +455,12 @@ function LineCard({
         <button className="lname" onClick={onRename}>
           {line.name}
         </button>
-        <button className="icon-btn" style={{ width: 34, height: 34 }} onClick={onDelete} aria-label="Supprimer la ligne">
-          <X size={16} />
+        <button className="icon-btn line-del" onClick={onDelete} aria-label="Supprimer la ligne">
+          <Trash2 size={18} />
         </button>
       </div>
       <div className="slots">
-        {line.slots.map((id, i) => {
+        {line.slots.slice(0, roles.length).map((id, i) => {
           const p = id ? byId.get(id) : undefined;
           const absent = p && !present.includes(p.id);
           return (
@@ -484,6 +514,8 @@ function PlayerPicker({ team, line, slot, onClose, onPick }: { team: TeamRoster;
         {list.map((p) => {
           const here = team.present.includes(p.id);
           const n = usage(team, p.id);
+          // Déjà dans une autre case de cette ligne : les deux cases s'échangent.
+          const elsewhere = line.slots[slot] !== p.id && visibleSlots(line, team.format).includes(p.id);
           return (
             <button key={p.id} className="btn" style={{ justifyContent: 'flex-start', minHeight: 52, opacity: here ? 1 : 0.5 }} onClick={() => onPick(p.id)}>
               <span className="jersey sm" style={{ background: color, color: textOn(color) }}>
@@ -494,7 +526,7 @@ function PlayerPicker({ team, line, slot, onClose, onPick }: { team: TeamRoster;
                 {p.star ? ' ★' : ''}
               </span>
               <span className="badge">{p.position === '?' ? '?' : p.position}</span>
-              {n > 0 && <span className="badge">{n} ligne{n > 1 ? 's' : ''}</span>}
+              {elsewhere ? <span className="badge">déjà dans la ligne</span> : n > 0 && <span className="badge">{n} ligne{n > 1 ? 's' : ''}</span>}
               {!here && <span className="badge bad">absent</span>}
             </button>
           );
@@ -529,7 +561,7 @@ function BenchView({ team, onClose }: { team: TeamRoster; onClose: () => void })
                 <div className="bench-title">
                   {LINE_KIND_EMOJI[kind]} {l.name}
                 </div>
-                {l.slots.map((id, i) => {
+                {visibleSlots(l, team.format).map((id, i) => {
                   const p = id ? byId.get(id) : undefined;
                   return (
                     <div key={i} className="bench-player">

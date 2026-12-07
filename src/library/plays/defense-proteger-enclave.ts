@@ -53,13 +53,13 @@ export default definePlay({
     },
     {
       caption: 'Il tente la passe dans l’enclave : la palette du 9 est dans le couloir. Interceptée !',
-      moves: { C: [[0.21, 0.57]], d2: [[0.25, 0.52]] },
-      pass: [0.21, 0.57],
+      moves: { C: [[0.25, 0.62]], d2: [[0.25, 0.52]], A: [[0.24, 0.29]] },
+      pass: [0.25, 0.62],
       zones: [{ at: [0.18, 0.5], r: 0.06, color: GREEN }],
     },
     {
       caption: 'Le 9 relance au 17. On sort de la zone !',
-      moves: { A: [[0.4, 0.3]], a2: [[0.3, 0.42]], c2: [[0.25, 0.8]] },
+      moves: { A: [[0.38, 0.3]], d2: [[0.2, 0.5]], c2: [[0.25, 0.8]] },
       pass: 'A',
     },
   ],
@@ -72,9 +72,9 @@ export default definePlay({
           caption: 'Le 4 court après le 19 jusqu’à la bande… l’enclave se vide.',
           moves: {
             c2: [[0.25, 0.88]],
-            D: [[0.23, 0.82]],
-            d2: [[0.2, 0.56]],
-            C: [[0.28, 0.6]],
+            D: [[0.21, 0.87]],
+            d2: [[0.25, 0.67], [0.165, 0.63]],
+            C: [[0.23, 0.58]],
             a2: [[0.27, 0.38]],
             A: [[0.21, 0.42]],
             G: [[0.09, 0.56]],
@@ -83,7 +83,7 @@ export default definePlay({
         },
         {
           caption: 'Passe dans l’enclave : leur 3 est seul.',
-          moves: { d2: [[0.18, 0.53]] },
+          moves: { d2: [[0.16, 0.58]] },
           pass: 'd2',
           zones: [{ at: [0.18, 0.5], r: 0.06, color: RED }],
           texts: [{ at: [0.34, 0.48], text: 'Enclave ouverte !', color: RED }],

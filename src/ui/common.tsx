@@ -1,18 +1,25 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { useToasts } from '../state/toast';
 
 export function Sheet({ open, onClose, children, wide }: { open: boolean; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  // onClose change à chaque rendu du parent : on garde la dernière version sans se réinscrire,
+  // sinon la feuille changerait de place dans la pile du bouton retour.
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const close = () => closeRef.current();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
     window.addEventListener('keydown', onKey);
-    const unregister = pushBack(onClose);
+    const unregister = pushBack(close);
     return () => {
       window.removeEventListener('keydown', onKey);
       unregister();
     };
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>

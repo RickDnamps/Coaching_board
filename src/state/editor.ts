@@ -26,8 +26,12 @@ interface EditorState {
   setInkColor: (c: string) => void;
   open: (play: Play) => void;
   close: () => void;
-  /** Modifie le jeu. history=false pendant un glisser (après un checkpoint()). */
-  update: (recipe: (draft: Play) => void, opts?: { history?: boolean }) => void;
+  /**
+   * Modifie le jeu. history=false pendant un glisser (après un checkpoint()).
+   * coalesce=clé pour la saisie de texte : une seule entrée d'historique par rafale de frappe
+   * (au premier caractère, ou après 1 s de pause, ou en changeant de champ).
+   */
+  update: (recipe: (draft: Play) => void, opts?: { history?: boolean; coalesce?: string }) => void;
   checkpoint: () => void;
   undo: () => void;
   redo: () => void;
@@ -43,6 +47,10 @@ interface EditorState {
 }
 
 const HISTORY_MAX = 120;
+/** Pause de frappe après laquelle une nouvelle entrée d'historique est créée (ms). */
+const TYPING_IDLE = 1000;
+/** Dernière saisie de texte regroupée : champ et moment. */
+let lastTyping: { key: string; at: number } | null = null;
 
 export const useEditor = create<EditorState>()((set, get) => ({
   play: null,
@@ -56,7 +64,8 @@ export const useEditor = create<EditorState>()((set, get) => ({
   inkColor: '#ffd23f',
   setInkColor: (c) => set({ inkColor: c }),
 
-  open: (play) =>
+  open: (play) => {
+    lastTyping = null;
     set({
       play,
       past: [],
@@ -66,20 +75,22 @@ export const useEditor = create<EditorState>()((set, get) => ({
       tool: 'move',
       selection: null,
       playing: false,
-    }),
+    });
+  },
 
   close: () => set({ play: null, past: [], future: [], selection: null, playing: false }),
 
   checkpoint: () => {
     const { play, past } = get();
     if (!play) return;
+    lastTyping = null;
     set({ past: [...past, play].slice(-HISTORY_MAX), future: [] });
   },
 
   update: (recipe, opts) => {
     let { play } = get();
     if (!play) return;
-    const history = opts?.history ?? true;
+    let history = opts?.history ?? true;
     // Un jeu de la bibliothèque n'est jamais modifié : on en fait une copie à soi.
     if (play.source === 'library') {
       play = clonePlay(play, { title: play.title, libraryId: play.libraryId });
@@ -88,6 +99,11 @@ export const useEditor = create<EditorState>()((set, get) => ({
     }
     const next = produce(play, recipe);
     if (next === play) return;
+    if (opts?.coalesce) {
+      const now = Date.now();
+      history = !lastTyping || lastTyping.key !== opts.coalesce || now - lastTyping.at > TYPING_IDLE;
+      lastTyping = { key: opts.coalesce, at: now };
+    } else if (history) lastTyping = null;
     set((s) => ({
       play: next,
       past: history ? [...s.past, play!].slice(-HISTORY_MAX) : s.past,
@@ -99,6 +115,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const { past, play, future } = get();
     if (!past.length || !play) return;
     const prev = past[past.length - 1];
+    lastTyping = null;
     set({ play: prev, past: past.slice(0, -1), future: [play, ...future], selection: null });
     clampStep();
   },
@@ -106,6 +123,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   redo: () => {
     const { past, play, future } = get();
     if (!future.length || !play) return;
+    lastTyping = null;
     set({ play: future[0], past: [...past, play], future: future.slice(1), selection: null });
     clampStep();
   },
@@ -132,12 +150,14 @@ export const useEditor = create<EditorState>()((set, get) => ({
   },
 
   deleteStep: (index) => {
-    const { variantId } = get();
+    const { variantId, step } = get();
     get().update((d) => {
       const v = d.variants.find((x) => x.id === variantId);
       if (!v || index < 0) return;
       v.steps.splice(index, 1);
     });
+    // L'étape affichée reste la même si on en supprime une autre avant elle.
+    set({ step: index < step ? step - 1 : step, selection: null, playing: false });
     clampStep();
   },
 

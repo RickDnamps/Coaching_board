@@ -465,6 +465,12 @@ select {
   color: #ffc4cc;
   background: rgba(255, 77, 99, 0.14);
 }
+/* « + Pas bon » : action à part, à ne pas confondre avec « + Étape ». */
+.vtab.add-bad {
+  color: #ff98a6;
+  border: 1.5px dashed rgba(255, 77, 99, 0.5);
+  background: transparent;
+}
 .ed-tools {
   grid-area: tools;
   display: flex;
@@ -534,11 +540,20 @@ select {
 .step-row {
   display: flex;
   gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+/* Seules les étapes défilent ; « + Étape » reste toujours visible à côté. */
+.step-scroll {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
-  align-items: center;
 }
-.step-row::-webkit-scrollbar {
+.step-scroll::-webkit-scrollbar {
   display: none;
 }
 .step-chip {
@@ -568,17 +583,48 @@ select {
   transform: scaleX(0);
 }
 .step-chip.add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
   color: var(--accent);
   border: 1.5px dashed rgba(255, 210, 63, 0.5);
   background: transparent;
 }
+.step-chip.mini {
+  height: 28px;
+  min-width: 40px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.scrub-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+/* Zone tactile haute (doigts froids, gants) autour d'une piste fine. */
 .scrub {
   position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  touch-action: none;
+  cursor: pointer;
+}
+.scrub .track {
+  position: relative;
+  flex: 1;
   height: 6px;
   border-radius: 99px;
   background: rgba(255, 255, 255, 0.1);
   overflow: hidden;
-  touch-action: none;
 }
 .scrub .bar {
   position: absolute;
@@ -675,10 +721,10 @@ select {
   font-size: 13px;
   font-weight: 600;
   pointer-events: none;
-  white-space: nowrap;
+  width: max-content;
   max-width: calc(100% - 20px);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-align: center;
+  line-height: 1.35;
 }
 .colors {
   display: flex;
@@ -716,18 +762,44 @@ select {
   .ed-bottom {
     padding: 8px 8px 4px;
   }
+  /* Les 9 boutons (outils, Joueurs, Annuler, Rétablir) tiennent sur une ligne, même à 360 px ;
+     les couleurs du crayon passent sur une ligne à elles. */
   .ed-tools {
     flex-direction: row;
-    padding: 4px 8px 8px;
-    overflow-x: auto;
-    overflow-y: hidden;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    padding: 4px 6px 8px;
+    overflow: visible;
   }
   .tool-group {
     flex-direction: row;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 16px;
+  }
+  .ed-tools .icon-btn {
+    width: min(46px, calc((100vw - 52px) / 9));
+    height: 44px;
   }
   .colors {
     flex-direction: row;
-    padding: 0 6px;
+    justify-content: center;
+    gap: 10px;
+    padding: 2px 6px;
+    order: 5;
+    flex-basis: 100%;
+  }
+  .play-btn {
+    width: 50px;
+    height: 50px;
+  }
+  .timeline {
+    gap: 8px;
+  }
+  .step-chip {
+    padding: 0 10px;
+    min-width: 40px;
   }
   .ed-top {
     flex-wrap: wrap;
@@ -737,9 +809,6 @@ select {
     order: 10;
     flex-basis: 100%;
     max-width: 100%;
-  }
-  .ed-top .hide-narrow {
-    display: none;
   }
 }
 

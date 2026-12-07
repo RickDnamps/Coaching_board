@@ -42,7 +42,7 @@ export default definePlay({
         D: [[0.05, 0.3]],
         C: [[0.18, 0.12]],
         c2: [[0.12, 0.4]],
-        a2: [[0.28, 0.2]],
+        a2: [[0.26, 0.3]],
         A: [[0.32, 0.42]],
       },
       pass: 'C',
@@ -50,7 +50,7 @@ export default definePlay({
     },
     {
       caption: 'Le 9 remet au 17 qui file au centre.',
-      moves: { A: [[0.42, 0.42]], a2: [[0.22, 0.14]], d2: [[0.48, 0.55]] },
+      moves: { A: [[0.42, 0.42]], a2: [[0.2, 0.2]], d2: [[0.48, 0.55]] },
       pass: 'A',
     },
     {
@@ -75,7 +75,7 @@ export default definePlay({
         },
         {
           caption: '« Compte de 5 s ! » Pressé, le 4 lance la balle le long de la bande : interceptée.',
-          moves: { D: [[0.05, 0.33]], a2: [[0.12, 0.24]] },
+          moves: { D: [[0.05, 0.33]], a2: [[0.12, 0.24]], G: [[0.085, 0.45]] },
           pass: [0.12, 0.24],
           texts: [{ at: [0.3, 0.08], text: 'Compte de 5 s !', color: RED }],
         },

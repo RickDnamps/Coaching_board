@@ -26,13 +26,13 @@ export default definePlay({
     A: [0.7, 0.3],
     D: [0.52, 0.66],
     G: [0.085, 0.5],
-    d2: [0.965, 0.5],
+    d2: [0.975, 0.5],
     c2: [0.8, 0.25],
     a2: [0.56, 0.72],
     g2: [0.915, 0.5],
   },
   ball: 'd2',
-  startCaption: 'Leur 3 a la balle derrière leur filet. Leur 22 est resté haut : pas de hors-jeu.',
+  startCaption: 'Leur 3 a la balle derrière leur filet. Leur 22 est resté haut.',
   goodNote: 'Un seul en échec avant, palette sur la balle. Les autres restent entre leur homme et notre filet.',
   steps: [
     {
@@ -43,7 +43,7 @@ export default definePlay({
         c2: [[0.78, 0.18]],
         A: [[0.74, 0.26]],
         a2: [[0.58, 0.76]],
-        D: [[0.52, 0.7]],
+        D: [[0.56, 0.68]],
       },
       texts: [
         { at: [0.74, 0.38], text: 'Le 17 couvre la bande', color: GREEN },
@@ -52,13 +52,13 @@ export default definePlay({
     },
     {
       caption: 'Sous pression, leur 3 force la longue passe : le 4 l’attendait. Interceptée !',
-      moves: { C: [[0.9, 0.75]], D: [[0.6, 0.72]], a2: [[0.61, 0.84]] },
-      pass: [0.6, 0.72],
-      zones: [{ at: [0.6, 0.72], r: 0.035, color: GREEN }],
+      moves: { C: [[0.9, 0.75]], D: [[0.64, 0.8]], a2: [[0.56, 0.83]] },
+      pass: [0.64, 0.81],
+      zones: [{ at: [0.64, 0.81], r: 0.035, color: GREEN }],
     },
     {
       caption: 'Le 4 remet au 9 qui coupe vers l’enclave…',
-      moves: { C: [[0.82, 0.52]], A: [[0.84, 0.36]], d2: [[0.88, 0.62]], c2: [[0.76, 0.25]], g2: [[0.912, 0.52]] },
+      moves: { C: [[0.82, 0.52]], A: [[0.84, 0.36]], d2: [[0.88, 0.62]], g2: [[0.912, 0.545]] },
       pass: 'C',
     },
     {
@@ -68,7 +68,7 @@ export default definePlay({
   ],
   bad: [
     {
-      note: 'Deux joueurs ont plongé dans le coin : une seule passe et ils sont tous les deux hors du jeu. Pas de hors-jeu pour les sauver !',
+      note: 'Deux joueurs ont plongé dans le coin : une seule passe et ils sont tous les deux hors du jeu.',
       fromStep: 0,
       steps: [
         {
@@ -76,8 +76,8 @@ export default definePlay({
           moves: {
             d2: [[0.93, 0.8]],
             C: [[0.88, 0.72]],
-            A: [[0.92, 0.65]],
-            c2: [[0.76, 0.4]],
+            A: [[0.82, 0.34], [0.88, 0.62]],
+            c2: [[0.74, 0.4]],
             a2: [[0.58, 0.76]],
             D: [[0.52, 0.7]],
           },
@@ -85,7 +85,7 @@ export default definePlay({
         },
         {
           caption: 'Longue passe au 19, seul au centre. Nos deux attaquants sont pris derrière.',
-          moves: { c2: [[0.62, 0.4]], C: [[0.9, 0.74]] },
+          moves: { c2: [[0.62, 0.4]], C: [[0.91, 0.72]] },
           pass: 'c2',
           texts: [{ at: [0.62, 0.3], text: 'Libre !', color: RED }],
         },

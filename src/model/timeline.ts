@@ -57,6 +57,12 @@ export interface CompiledStep {
   startHeadings: Record<string, Vec>;
   moves: CompiledMove[];
   ballAction?: BallAction;
+  /**
+   * Action de balle ignorée à l'animation parce qu'elle n'a plus de sens
+   * (ex. passe à soi-même après la suppression d'une étape précédente).
+   * L'éditeur peut s'en servir pour signaler l'étape.
+   */
+  invalidBallAction?: BallAction;
   ballFrom?: Vec;
   ballTo?: Vec;
   ballSegs: BallSeg[];
@@ -156,11 +162,17 @@ export function compileVariant(play: Play, variant: Variant, speed = 1): Compile
     const endHeading = (id: string): Vec => {
       const m = moveOf(id);
       if (!m || m.track.length < 0.01) return head[id];
-      return pointAtDistance(m.track, m.track.length).dir;
+      const dir = pointAtDistance(m.track, m.track.length).dir;
+      // Même orientation que frameInStep : en reculant, on fait face au jeu.
+      return m.action.style === 'backward' ? mul(dir, -1) : dir;
     };
 
     // Balle
-    const ballAction = step.actions.find((a): a is BallAction => a.type === 'pass' || a.type === 'shot');
+    const rawBallAction = step.actions.find((a): a is BallAction => a.type === 'pass' || a.type === 'shot');
+    // Une passe à soi-même (porteur = receveur) ne veut rien dire : on l'ignore et on la signale.
+    const selfPass = rawBallAction?.type === 'pass' && !!carrier && rawBallAction.to === carrier;
+    const ballAction = selfPass ? undefined : rawBallAction;
+    const invalidBallAction = selfPass ? rawBallAction : undefined;
     const segs: BallSeg[] = [];
     let end = Math.max(0, ...moves.map((m) => m.t1));
     let ballFrom: Vec | undefined;
@@ -175,7 +187,8 @@ export function compileVariant(play: Play, variant: Variant, speed = 1): Compile
       ballFrom = carriedBallPos(endPos(carrier), endHeading(carrier));
       if (ballAction.type === 'pass') {
         const to = ballAction.to && pos[ballAction.to] ? ballAction.to : undefined;
-        ballTo = to ? endPos(to) : ballAction.target ? toFt(ballAction.target, dims) : ballFrom;
+        // La balle arrive au bâton du receveur (pas à son centre) : pas de saut à la réception.
+        ballTo = to ? carriedBallPos(endPos(to), endHeading(to)) : ballAction.target ? toFt(ballAction.target, dims) : ballFrom;
         const flight = Math.max(0.25, dist(ballFrom, ballTo) / (SPEEDS.pass * speed));
         const arr = dep + flight;
         segs.push({ kind: 'carried', t0: 0, t1: dep, pieceId: carrier });
@@ -253,6 +266,7 @@ export function compileVariant(play: Play, variant: Variant, speed = 1): Compile
       startHeadings,
       moves,
       ballAction,
+      invalidBallAction,
       ballFrom,
       ballTo,
       ballSegs: segs,

@@ -22,7 +22,7 @@ export default definePlay({
   start: {
     C: [0.2, 0.42],
     A: [0.13, 0.8],
-    D: [0.035, 0.5],
+    D: [0.035, 0.4],
     G: [0.085, 0.5],
     c2: [0.2, 0.55],
     a2: [0.22, 0.72],
@@ -76,8 +76,8 @@ export default definePlay({
         },
         {
           caption: 'Personne n’est ouvert, le 4 hésite encore… Trop tard !',
-          moves: { D: { to: [[0.04, 0.44]], stop: true }, d2: [[0.32, 0.48]] },
-          zones: [{ at: [0.04, 0.47], r: 0.03, color: '#ff4d63' }],
+          moves: { D: { to: [[0.04, 0.36]], stop: true }, d2: [[0.32, 0.48]] },
+          zones: [{ at: [0.04, 0.37], r: 0.03, color: '#ff4d63' }],
           texts: [{ at: [0.12, 0.2], text: 'Compte de 5 s !', color: '#ff4d63' }],
         },
       ],

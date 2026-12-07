@@ -38,6 +38,7 @@ export default definePlay({
     {
       caption: 'Le 4 et le 9 vont au coin… mais le 17 reste devant notre filet.',
       moves: {
+        c2: [[0.12, 0.87]],
         D: [[0.1, 0.81]],
         C: [[0.18, 0.8]],
         a2: [[0.15, 0.36]],
@@ -50,12 +51,12 @@ export default definePlay({
     },
     {
       caption: 'Passe au deuxième poteau vers le 22 : le 17 est là, il l’intercepte.',
-      moves: { A: [[0.13, 0.42]], a2: [[0.16, 0.34]] },
+      moves: { A: [[0.13, 0.42]] },
       pass: [0.13, 0.42],
     },
     {
       caption: 'Le 17 sort la balle par le côté libre, le 9 vient en soutien.',
-      moves: { A: [[0.32, 0.26]], C: [[0.34, 0.58]], a2: [[0.2, 0.36]], d2: [[0.36, 0.5]] },
+      moves: { A: [[0.2, 0.48], [0.34, 0.28]], C: [[0.34, 0.58]], d2: [[0.36, 0.5]] },
     },
   ],
   bad: [
@@ -66,9 +67,10 @@ export default definePlay({
         {
           caption: 'Tout le monde fonce dans le coin…',
           moves: {
+            c2: [[0.12, 0.87]],
             D: [[0.1, 0.81]],
-            C: [[0.15, 0.86]],
-            A: [[0.16, 0.74]],
+            C: [[0.17, 0.8]],
+            A: [[0.2, 0.72]],
             a2: [[0.15, 0.38]],
             d2: [[0.32, 0.62]],
             G: [[0.09, 0.57]],
@@ -85,8 +87,8 @@ export default definePlay({
           pass: 'a2',
         },
         {
-          caption: 'Le 30 n’a aucune chance : but contre nous.',
-          moves: { G: [[0.09, 0.52]] },
+          caption: 'Le 30 glisse trop tard : but contre nous.',
+          moves: { G: [[0.09, 0.55]] },
           shot: 'butGauche',
         },
       ],

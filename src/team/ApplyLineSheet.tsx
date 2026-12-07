@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react';
 import { Sheet } from '../ui/common';
 import { listTeams } from './teamDb';
 import type { Line, TeamRoster } from './types';
-import { LINE_KIND_EMOJI } from './lines';
-import { useEditor } from '../state/editor';
+import { LINE_KIND_EMOJI, slotRoles, visibleSlots } from './lines';
+import { flushSave, useEditor } from '../state/editor';
 import { useNav } from '../state/nav';
 import { toast } from '../state/toast';
 import type { Piece } from '../model/types';
@@ -17,14 +17,19 @@ export function ApplyLineSheet({ open, onClose }: { open: boolean; onClose: () =
   const [special, setSpecial] = useState<string>();
   const go = useNav((s) => s.go);
 
+  // Choisir une équipe remet les lignes proposées à celles de cette équipe.
+  const selectTeam = (t?: TeamRoster) => {
+    setTeamId(t?.id);
+    setAtt(t?.lines.find((l) => l.kind === 'att')?.id);
+    setDef(t?.lines.find((l) => l.kind === 'def')?.id);
+    setSpecial(undefined);
+  };
+
   useEffect(() => {
     if (!open) return;
     listTeams().then((t) => {
       setTeams(t);
-      setTeamId(t[0]?.id);
-      setAtt(t[0]?.lines.find((l) => l.kind === 'att')?.id);
-      setDef(t[0]?.lines.find((l) => l.kind === 'def')?.id);
-      setSpecial(undefined);
+      selectTeam(t[0]);
     });
   }, [open]);
 
@@ -34,19 +39,27 @@ export function ApplyLineSheet({ open, onClose }: { open: boolean; onClose: () =
   const apply = () => {
     if (!team) return;
     const byId = new Map(team.players.map((p) => [p.id, p]));
-    const ids = (lineId?: string) => team.lines.find((l) => l.id === lineId)?.slots.filter((x): x is string => !!x) ?? [];
-    let fwd: string[];
-    let dmen: string[];
-    if (special) {
-      const line = team.lines.find((l) => l.id === special)!;
-      const players = line.slots.filter((x): x is string => !!x).map((id) => byId.get(id)!);
-      fwd = players.filter((p) => p.position !== 'D').map((p) => p.id);
-      dmen = players.filter((p) => p.position === 'D').map((p) => p.id);
+    // Seulement les cases du format actuel, et seulement des joueurs qui existent encore.
+    const known = (id: string | null): id is string => !!id && byId.has(id);
+    const lineOf = (lineId?: string) => team.lines.find((l) => l.id === lineId);
+    const ids = (lineId?: string) => {
+      const line = lineOf(lineId);
+      return line ? visibleSlots(line, team.format).filter(known) : [];
+    };
+    let fwd: string[] = [];
+    let dmen: string[] = [];
+    const line = special ? lineOf(special) : undefined;
+    if (line) {
+      // Unité spéciale : on suit le poste de la case (D ou non), pas la position du joueur (souvent « ? »).
+      const roles = slotRoles(line.kind, team.format);
+      visibleSlots(line, team.format).forEach((id, i) => {
+        if (known(id)) (roles[i] === 'D' ? dmen : fwd).push(id);
+      });
     } else {
       fwd = ids(att);
       dmen = ids(def);
     }
-    const goalie = team.lines.find((l) => l.kind === 'g')?.slots[0] ?? team.players.find((p) => p.position === 'G' && team.present.includes(p.id))?.id;
+    const goalie = team.lines.find((l) => l.kind === 'g' && known(l.slots[0]))?.slots[0] ?? team.players.find((p) => p.position === 'G' && team.present.includes(p.id))?.id;
     useEditor.getState().update((d) => {
       const home = d.pieces.filter((p) => p.team === 'home' && p.kind === 'player');
       const queueF = [...fwd];
@@ -55,7 +68,8 @@ export function ApplyLineSheet({ open, onClose }: { open: boolean; onClose: () =
         const tp = id ? byId.get(id) : undefined;
         if (!tp) return;
         piece.name = tp.name;
-        piece.number = tp.number ?? piece.number;
+        // Sans numéro, le jeton affiche son poste plutôt que le numéro d'un autre joueur.
+        piece.number = tp.number;
         piece.star = tp.star;
       };
       for (const p of home) {
@@ -80,7 +94,8 @@ export function ApplyLineSheet({ open, onClose }: { open: boolean; onClose: () =
           <div style={{ marginTop: 10 }}>
             <button
               className="btn small"
-              onClick={() => {
+              onClick={async () => {
+                await flushSave();
                 onClose();
                 go({ name: 'team' });
               }}
@@ -95,7 +110,7 @@ export function ApplyLineSheet({ open, onClose }: { open: boolean; onClose: () =
           {teams!.length > 1 && (
             <div className="filters">
               {teams!.map((t) => (
-                <button key={t.id} className={'chip' + (t.id === team.id ? ' on' : '')} onClick={() => setTeamId(t.id)}>
+                <button key={t.id} className={'chip' + (t.id === team.id ? ' on' : '')} onClick={() => selectTeam(t)}>
                   {t.name}
                 </button>
               ))}
@@ -133,7 +148,7 @@ function Choice({ label, lines, value, onChange, team }: { label: string; lines:
           <button key={l.id} className={'btn' + (value === l.id ? ' primary' : '')} style={{ justifyContent: 'flex-start', whiteSpace: 'normal', textAlign: 'left' }} onClick={() => onChange(l.id)}>
             {LINE_KIND_EMOJI[l.kind]} <strong>{l.name}</strong>
             <span style={{ opacity: 0.8, fontWeight: 600 }}>
-              {l.slots
+              {visibleSlots(l, team.format)
                 .map((id) => (id ? byId.get(id) : undefined))
                 .filter(Boolean)
                 .map((p) => `${p!.number ?? ''} ${p!.name}`.trim())

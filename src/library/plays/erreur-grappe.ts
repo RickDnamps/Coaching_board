@@ -26,7 +26,7 @@ export default definePlay({
     A: [0.5, 0.6],
     D: [0.35, 0.5],
     G: [0.085, 0.5],
-    c2: [0.4, 0.26],
+    c2: [0.34, 0.3],
     a2: [0.55, 0.75],
     d2: [0.66, 0.45],
     g2: [0.915, 0.5],
@@ -53,7 +53,7 @@ export default definePlay({
     },
     {
       caption: 'Sous pression, le 9 passe au 17, libre dans l’espace.',
-      moves: { A: [[0.66, 0.36]], c2: [[0.44, 0.2]], d2: [[0.72, 0.46]] },
+      moves: { A: [[0.66, 0.36]], c2: [[0.43, 0.23]], d2: [[0.72, 0.46]] },
       pass: 'A',
     },
     {
@@ -63,7 +63,7 @@ export default definePlay({
         C: [[0.75, 0.2]],
         D: [[0.5, 0.5]],
         d2: { to: [[0.82, 0.44]], style: 'backward' },
-        c2: [[0.58, 0.22]],
+        c2: [[0.57, 0.3]],
         a2: [[0.56, 0.66]],
       },
       texts: [{ at: [0.78, 0.1], text: '2 contre 1 !', color: GREEN }],
@@ -78,7 +78,7 @@ export default definePlay({
           caption: 'Les trois foncent sur la balle… et leur 19 l’attrape au milieu de la grappe.',
           moves: {
             C: [[0.49, 0.2]],
-            A: [[0.48, 0.26]],
+            A: [[0.47, 0.27]],
             D: [[0.4, 0.2]],
             c2: [[0.445, 0.16]],
             a2: [[0.38, 0.62]],
@@ -104,7 +104,8 @@ export default definePlay({
           },
         },
         {
-          caption: 'But contre nous.',
+          caption: 'Il feinte et contourne le 30 : but contre nous.',
+          moves: { a2: [[0.14, 0.42]] },
           shot: 'butGauche',
         },
       ],

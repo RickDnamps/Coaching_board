@@ -55,14 +55,15 @@ export default definePlay({
       pass: 'D',
     },
     {
-      caption: 'Le 4 envoie au 7, complètement libre du côté faible.',
-      moves: { D2: [[0.75, 0.27]], c2: [[0.73, 0.4]], A: [[0.87, 0.55]], d2: [[0.86, 0.5]] },
+      caption: 'Le 4 envoie au 7, complètement libre du côté faible. Le 17 va se placer devant le gardien.',
+      moves: { D2: [[0.75, 0.27]], c2: [[0.73, 0.4]], A: [[0.885, 0.5], [0.875, 0.42]], d2: [[0.85, 0.52]] },
       pass: 'D2',
       zones: [{ at: [0.75, 0.27], r: 0.035, color: GREEN }],
       texts: [{ at: [0.75, 0.13], text: 'Libre !', color: GREEN }],
     },
     {
       caption: 'Tir sur réception, le 17 fait écran (sans entrer dans la zone du gardien). But !',
+      moves: { g2: [[0.915, 0.46]] },
       shot: 'but',
     },
   ],

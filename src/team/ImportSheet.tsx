@@ -1,9 +1,10 @@
 // Assistant « Importer mon équipe depuis Carte Dek » (internet requis, une seule fois).
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, Loader2, Wifi } from 'lucide-react';
 import { Sheet } from '../ui/common';
-import { carteDek, guessFormat, shortName, type Category, type League, type Menus, type Season, type StandingsRow } from './cartedek';
+import { carteDek, guessFormat, shortName, type Category, type League, type Menus, type RosterPlayer, type Season, type StandingsRow } from './cartedek';
 import type { TeamPlayer, TeamRoster } from './types';
+import { parseJersey } from './lines';
 import type { Format } from '../model/types';
 import { uid } from '../model/factory';
 
@@ -29,6 +30,8 @@ export function ImportSheet({ open, onClose, existing, onDone }: Props) {
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [divisionName, setDivisionName] = useState('');
   const [teams, setTeams] = useState<StandingsRow[]>([]);
+  // Change à chaque ouverture/fermeture : un import lancé avant ne doit plus rien écrire.
+  const session = useRef(0);
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -43,6 +46,7 @@ export function ImportSheet({ open, onClose, existing, onDone }: Props) {
   };
 
   useEffect(() => {
+    session.current++;
     if (!open) return;
     setStep('league');
     setError(null);
@@ -64,16 +68,24 @@ export function ImportSheet({ open, onClose, existing, onDone }: Props) {
     label: string,
     format: Format,
   ) => {
-    const players = await carteDek.roster(ref);
+    const token = session.current;
+    const fetched = await carteDek.roster(ref);
+    // Fermé (ou rouvert) pendant le chargement : on ne remplace rien avec une vieille copie.
+    if (token !== session.current) return;
+    // Carte Dek peut nommer la même personne comme joueur ET comme gardien : une seule fiche (joueur d'abord).
+    const byPlayer = new Map<string, RosterPlayer>();
+    for (const p of fetched) if (!byPlayer.has(p.playerId) || p.kind === 'skater') byPlayer.set(p.playerId, p);
+    const players = [...byPlayer.values()];
     if (!players.length) throw new Error('Aucun joueur trouvé pour cette équipe.');
-    const old = new Map((existing?.players ?? []).map((p) => [p.externalId, p]));
+    const old = new Map<string, TeamPlayer>();
+    for (const p of existing?.players ?? []) if (p.externalId && !old.has(p.externalId)) old.set(p.externalId, p);
     const list: TeamPlayer[] = players.map((p) => {
       const prev = old.get(p.playerId);
       return {
         id: prev?.id ?? uid('tp'),
         externalId: p.playerId,
         name: shortName(p.fullName),
-        number: p.number ? Number(p.number) || undefined : prev?.number,
+        number: parseJersey(p.number) ?? prev?.number,
         position: prev?.position ?? (p.kind === 'goalie' ? 'G' : '?'),
         star: prev?.star,
       };
@@ -81,13 +93,25 @@ export function ImportSheet({ open, onClose, existing, onDone }: Props) {
     // On garde aussi les joueurs ajoutés à la main.
     const manual = (existing?.players ?? []).filter((p) => !p.externalId);
     const all = [...list, ...manual];
+    const ids = new Set(all.map((p) => p.id));
+    // Anciens doublons (même personne en 2 fiches) : leurs places passent à la fiche gardée.
+    const remap = new Map<string, string>();
+    for (const p of existing?.players ?? []) {
+      const kept = p.externalId ? old.get(p.externalId) : undefined;
+      if (kept && kept.id !== p.id) remap.set(p.id, kept.id);
+    }
+    // Un joueur parti de Carte Dek quitte aussi les présences et les lignes.
+    const clean = (id: string | null) => {
+      const to = id ? (remap.get(id) ?? id) : null;
+      return to && ids.has(to) ? to : null;
+    };
     const team: TeamRoster = {
       id: existing?.id ?? uid('t'),
       name: existing?.name ?? ref.teamName,
       format,
       players: all,
-      present: existing ? existing.present.filter((id) => all.some((p) => p.id === id)) : all.map((p) => p.id),
-      lines: existing?.lines ?? [],
+      present: existing ? [...new Set(existing.present.map(clean).filter((id): id is string => !!id))] : all.map((p) => p.id),
+      lines: (existing?.lines ?? []).map((l) => ({ ...l, slots: l.slots.map(clean) })),
       source: { kind: 'cartedek', label, ref: JSON.stringify(ref), importedAt: Date.now() },
       updatedAt: Date.now(),
     };
@@ -100,6 +124,8 @@ export function ImportSheet({ open, onClose, existing, onDone }: Props) {
     else if (step === 'category') setStep('season');
     else if (step === 'division') setStep('category');
     else if (step === 'team') setStep(category?.divisions.length ? 'division' : 'category');
+    // Échec du chargement de l'alignement : on revient à la liste des équipes.
+    else if (step === 'loading') setStep('team');
   };
 
   const seasons = (menus?.seasons ?? []).slice().sort((a, b) => b.id - a.id);

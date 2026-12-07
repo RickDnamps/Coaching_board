@@ -72,10 +72,10 @@ export function SettingsSheet({ open, onClose, onRestored }: { open: boolean; on
               try {
                 const plays = JSON.parse(await exportAll());
                 const teams = await exportTeams();
-                const where = await saveBackup(JSON.stringify({ ...plays, teams }, null, 1));
-                toast(`Sauvegarde créée : ${where}`, 'success');
+                const { where } = await saveBackup(JSON.stringify({ ...plays, teams }, null, 1));
+                toast(where ? `Sauvegarde créée : ${where}` : 'Sauvegarde envoyée par partage', 'success');
               } catch {
-                toast('La sauvegarde a échoué', 'error');
+                toast('Sauvegarde non enregistrée. Réessaie et envoie-la (Drive, courriel…).', 'error');
               }
             }}
           >

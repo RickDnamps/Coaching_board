@@ -52,9 +52,16 @@ export class CarteDekError extends Error {}
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
   if (!BASE || !KEY) throw new CarteDekError('Lien avec Carte Dek non configuré.');
+  // Dans l'APK, CapacitorHttp ignore AbortSignal : le délai passe par Promise.race.
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 20_000);
-  try {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      ctl.abort();
+      reject(new CarteDekError('Carte Dek met trop de temps à répondre. Vérifie ta connexion et réessaie.'));
+    }, 20_000);
+  });
+  const request = (async () => {
     const res = await fetch(`${BASE}/functions/v1/nbhpa`, {
       method: 'POST',
       headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
@@ -64,6 +71,11 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
     if (res.status === 429) throw new CarteDekError('Trop de recherches d’un coup. Réessaie dans quelques minutes.');
     if (!res.ok) throw new CarteDekError('Carte Dek ne répond pas pour l’instant.');
     return (await res.json()) as T;
+  })();
+  // La requête perdante peut échouer plus tard : on évite une erreur non gérée.
+  request.catch(() => undefined);
+  try {
+    return await Promise.race([request, timeout]);
   } catch (e) {
     if (e instanceof CarteDekError) throw e;
     throw new CarteDekError('Pas de connexion internet (ou Carte Dek est injoignable).');

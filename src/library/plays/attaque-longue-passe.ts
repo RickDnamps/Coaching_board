@@ -47,13 +47,13 @@ export default definePlay({
     },
     {
       caption: 'Longue passe ! Le 17 l’attrape en pleine course. Le 9 reste derrière.',
-      moves: { A: [[0.8, 0.3]], d2: [[0.7, 0.44]], c2: [[0.22, 0.35]], C: [[0.3, 0.48]] },
+      moves: { A: [[0.8, 0.22], [0.86, 0.38]], d2: [[0.7, 0.44]], c2: [[0.22, 0.35]], C: [[0.3, 0.48]] },
       pass: 'A',
       texts: [{ at: [0.3, 0.6], text: 'Le 9 reste en repli', color: '#22d38a' }],
     },
     {
       caption: 'Échappée : le 17 seul contre le gardien. But !',
-      moves: { A: [[0.86, 0.42]], d2: [[0.78, 0.44]], g2: [[0.912, 0.47]] },
+      moves: { A: [[0.865, 0.43]], d2: [[0.78, 0.44]], g2: [[0.912, 0.45]] },
       shot: 'but',
     },
   ],
@@ -77,7 +77,7 @@ export default definePlay({
         },
         {
           caption: 'Le 22 est seul devant notre gardien. But contre nous.',
-          moves: { a2: [[0.14, 0.46]], G: [[0.088, 0.48]], C: [[0.34, 0.44]] },
+          moves: { a2: [[0.14, 0.46]], G: [[0.088, 0.45]], C: [[0.34, 0.44]] },
           shot: 'butGauche',
         },
       ],

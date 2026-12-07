@@ -63,7 +63,7 @@ export default definePlay({
     },
     {
       caption: 'Le 4 avance et lance bas. Le 9 est devant le filet : le gardien ne voit rien. But !',
-      moves: { D1: [[0.68, 0.7]], a2: [[0.7, 0.66]], C: [[0.875, 0.58]], d3: [[0.86, 0.5]] },
+      moves: { D1: [[0.68, 0.7]], a2: [[0.72, 0.76]], C: [[0.875, 0.58]], d3: [[0.86, 0.45]], g2: [[0.915, 0.54]] },
       shot: 'but',
       zones: [{ at: [0.875, 0.58], r: 0.03, color: '#22d38a' }],
     },
@@ -75,7 +75,7 @@ export default definePlay({
       steps: [
         {
           caption: 'Le 17 sort du coin et force vers le filet… tout seul.',
-          moves: { A: [[0.9, 0.72], [0.87, 0.62]], d2: [[0.89, 0.7], [0.875, 0.64]], d3: [[0.855, 0.56]] },
+          moves: { A: [[0.91, 0.78], [0.87, 0.64]], d2: [[0.88, 0.7], [0.89, 0.59]], d3: [[0.855, 0.56]] },
           texts: [{ at: [0.78, 0.53], text: 'Seul contre 2 !', color: '#ff4d63' }],
         },
         {

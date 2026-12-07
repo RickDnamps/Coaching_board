@@ -51,7 +51,7 @@ export default definePlay({
       caption: 'Le 4 sort du côté libre et passe au 17 le long de la bande. Le 9 s’étire.',
       moves: {
         D1: [[0.07, 0.22]],
-        c2: [[0.08, 0.42]],
+        c2: [[0.12, 0.5], [0.1, 0.36]],
         A: [[0.23, 0.09]],
         a2: [[0.26, 0.3]],
         C: [[0.5, 0.5], [0.56, 0.4]],
@@ -81,7 +81,7 @@ export default definePlay({
       steps: [
         {
           caption: 'Le 4 lance la balle au centre sans regarder…',
-          moves: { a2: [[0.2, 0.47]], c2: [[0.1, 0.5]] },
+          moves: { a2: [[0.2, 0.47]], c2: [[0.12, 0.57]] },
           pass: [0.2, 0.47],
           texts: [{ at: [0.24, 0.6], text: 'Passe à l’aveugle !', color: '#ff4d63' }],
         },

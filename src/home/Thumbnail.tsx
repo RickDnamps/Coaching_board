@@ -5,6 +5,7 @@ import { goalLineHalfSpan, rinkGeom, rinkOutlinePath } from '../model/rink';
 import { compileVariant } from '../model/timeline';
 import { arrowShape } from '../board/arrows';
 import { shade, textOn, useSettings } from '../state/settings';
+import { contrast } from '../team/colors';
 
 export const Thumbnail = memo(function Thumbnail({ play, variantIndex = 0 }: { play: Play; variantIndex?: number }) {
   const settings = useSettings();
@@ -94,11 +95,12 @@ export const Thumbnail = memo(function Thumbnail({ play, variantIndex = 0 }: { p
         if (!pos) return null;
         if (p.kind === 'cone') return <polygon key={p.id} points={`${pos.x},${pos.y - 2} ${pos.x + 1.6},${pos.y + 1.4} ${pos.x - 1.6},${pos.y + 1.4}`} fill="#ff8a1f" />;
         const c = color(p.team);
+        const acc = (p.team === 'away' ? settings.awayAccent : settings.homeAccent) || undefined;
         return (
           <g key={p.id}>
             <circle cx={pos.x + 0.4} cy={pos.y + 0.6} r={R} fill="rgba(0,0,0,0.35)" />
-            <circle cx={pos.x} cy={pos.y} r={R} fill={c} stroke={p.role === 'G' ? '#0f172a' : '#fff'} strokeWidth={p.role === 'G' ? 0.8 : 0.45} />
-            <text x={pos.x} y={pos.y + R * 0.38} textAnchor="middle" fontSize={R * 1.05} fontWeight={800} fill={textOn(c)} fontFamily="Inter Variable, Inter, sans-serif">
+            <circle cx={pos.x} cy={pos.y} r={R} fill={c} stroke={p.role === 'G' ? '#0f172a' : acc ?? '#fff'} strokeWidth={p.role === 'G' ? 0.8 : acc ? 0.7 : 0.45} />
+            <text x={pos.x} y={pos.y + R * 0.38} textAnchor="middle" fontSize={R * 1.05} fontWeight={800} fill={acc && contrast(acc, c) >= 2.6 ? acc : textOn(c)} fontFamily="Inter Variable, Inter, sans-serif">
               {p.number}
             </text>
           </g>

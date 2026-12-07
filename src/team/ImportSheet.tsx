@@ -7,6 +7,7 @@ import type { TeamPlayer, TeamRoster } from './types';
 import { parseJersey } from './lines';
 import type { Format } from '../model/types';
 import { uid } from '../model/factory';
+import { logoThumbnail, paletteFromImage, paletteFromName } from './colors';
 
 type Step = 'league' | 'season' | 'category' | 'division' | 'team' | 'loading';
 
@@ -105,7 +106,21 @@ export function ImportSheet({ open, onClose, existing, onDone }: Props) {
       const to = id ? (remap.get(id) ?? id) : null;
       return to && ids.has(to) ? to : null;
     };
+    // Logo et couleurs de l'équipe (sans bloquer l'import si la ligue n'a pas de logo).
+    let colors = existing?.colorsManual ? existing.colors : undefined;
+    let logo = existing?.logo;
+    const logoBlob = await carteDek.teamLogo(ref);
+    if (token !== session.current) return;
+    if (logoBlob) {
+      logo = (await logoThumbnail(logoBlob)) ?? logo;
+      if (!colors) colors = (await paletteFromImage(logoBlob)) ?? undefined;
+    }
+    colors ??= existing?.colors ?? paletteFromName(ref.teamName) ?? undefined;
+    if (token !== session.current) return;
     const team: TeamRoster = {
+      colors,
+      colorsManual: existing?.colorsManual,
+      logo,
       id: existing?.id ?? uid('t'),
       name: existing?.name ?? ref.teamName,
       format,

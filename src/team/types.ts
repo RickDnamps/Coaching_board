@@ -33,5 +33,11 @@ export interface TeamRoster {
   lines: Line[];
   /** Provenance (import Carte Dek), pour pouvoir actualiser. */
   source?: { kind: 'cartedek'; label: string; ref: string; importedAt: number };
+  /** Couleurs de l'équipe (tirées du logo ou du nom) : jeton + contour. */
+  colors?: { primary: string; accent: string };
+  /** Les couleurs ont été choisies à la main : l'actualisation ne les remplace pas. */
+  colorsManual?: boolean;
+  /** Logo réduit (data URL), gardé sur l'appareil pour l'usage hors ligne. */
+  logo?: string;
   updatedAt: number;
 }

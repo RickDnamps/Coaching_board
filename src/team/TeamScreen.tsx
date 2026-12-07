@@ -13,6 +13,15 @@ import { textOn, useSettings } from '../state/settings';
 import { toast } from '../state/toast';
 import { useEditor } from '../state/editor';
 import './team.css';
+import { TEAM_COLORS } from '../state/settings';
+import { contrast } from './colors';
+
+/** Applique les couleurs d'une équipe aux jetons de « nous ». */
+export function applyTeamColors(t: TeamRoster) {
+  if (!t.colors) return false;
+  useSettings.getState().set({ homeColor: t.colors.primary, homeAccent: t.colors.accent, homeColorsFrom: t.name });
+  return true;
+}
 
 const LAST_KEY = 'coaching-board-last-team';
 
@@ -26,6 +35,8 @@ export function TeamScreen() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [bench, setBench] = useState(false);
   const [picker, setPicker] = useState<{ lineId: string; slot: number } | null>(null);
+  const [colorsOpen, setColorsOpen] = useState(false);
+  const colorsFrom = useSettings((s) => s.homeColorsFrom);
 
   useEffect(() => {
     listTeams().then(setTeams);
@@ -128,14 +139,32 @@ export function TeamScreen() {
               ))}
             </div>
           )}
-          <section className="team-head">
-            <div style={{ minWidth: 0 }}>
+          <section
+            className="team-head"
+            style={
+              team.colors
+                ? { background: `linear-gradient(120deg, ${team.colors.primary}cc, rgba(12,20,40,0.92))`, borderColor: team.colors.accent + '88' }
+                : undefined
+            }
+          >
+            {team.logo && <img className="team-logo" src={team.logo} alt="" style={{ borderColor: team.colors?.accent }} />}
+            <div style={{ minWidth: 0, flex: 1 }}>
               <h2 className="display" style={{ margin: 0, fontSize: 40, lineHeight: 1 }}>
                 {team.name}
               </h2>
               <p className="sub" style={{ margin: '4px 0 0' }}>
                 {team.present.length} présent{team.present.length > 1 ? 's' : ''} sur {team.players.length} joueur{team.players.length > 1 ? 's' : ''}
               </p>
+              <button className="team-colors" onClick={() => setColorsOpen(true)}>
+                {team.colors ? (
+                  <>
+                    <span className="swatch" style={{ background: team.colors.primary, borderColor: team.colors.accent, borderWidth: 3 }} />
+                    {colorsFrom === team.name ? 'Couleurs des jetons ✓' : 'Couleurs de l’équipe'}
+                  </>
+                ) : (
+                  'Choisir les couleurs'
+                )}
+              </button>
             </div>
             <div className="seg" style={{ minWidth: 240 }}>
               {(['3c3', '4c4', '5c5'] as Format[]).map((f) => (
@@ -178,7 +207,8 @@ export function TeamScreen() {
           await addTeam(t);
           setImportOpen(false);
           setRefresh(false);
-          toast(`${t.players.length} joueurs importés de Carte Dek`, 'success');
+          const applied = applyTeamColors(t);
+          toast(`${t.players.length} joueurs importés de Carte Dek${applied ? ' · couleurs appliquées aux jetons' : ''}`, 'success');
         }}
       />
 
@@ -251,6 +281,16 @@ export function TeamScreen() {
               lines: t.lines.map((l) => (l.id === picker.lineId ? assignSlot(l, picker.slot, playerId, t.format) : l)),
             }));
             setPicker(null);
+          }}
+        />
+      )}
+      {team && colorsOpen && (
+        <ColorsSheet
+          team={team}
+          onClose={() => setColorsOpen(false)}
+          onChange={(colors) => {
+            patch((t) => ({ ...t, colors, colorsManual: true }));
+            if (useSettings.getState().homeColorsFrom === team.name) applyTeamColors({ ...team, colors });
           }}
         />
       )}
@@ -578,5 +618,61 @@ function BenchView({ team, onClose }: { team: TeamRoster; onClose: () => void })
       </div>
       {team.lines.length === 0 && <div className="empty">Aucune ligne pour l’instant.</div>}
     </div>
+  );
+}
+
+// --- Couleurs de l'équipe ------------------------------------------------------------
+function ColorsSheet({ team, onClose, onChange }: { team: TeamRoster; onClose: () => void; onChange: (c: { primary: string; accent: string }) => void }) {
+  const c = team.colors ?? { primary: useSettings.getState().homeColor, accent: '#ffffff' };
+  const colorsFrom = useSettings((s) => s.homeColorsFrom);
+  const choices = [...new Set([c.primary, c.accent, ...TEAM_COLORS, '#003087', '#ffb81c', '#041e42', '#c8102e', '#006847', '#4f2683'])];
+  const readable = contrast(c.accent, c.primary) >= 2.6;
+  return (
+    <Sheet open onClose={onClose}>
+      <h3 className="display">Couleurs de {team.name}</h3>
+      <p className="sub">
+        {team.logo ? 'Tirées du logo de l’équipe. ' : ''}La couleur du jeton et celle du contour (et du numéro quand il se lit bien).
+      </p>
+      <div className="row" style={{ gap: 16, marginBottom: 14, alignItems: 'center' }}>
+        {team.logo && <img className="team-logo" src={team.logo} alt="" />}
+        <svg width="72" height="72" viewBox="0 0 72 72" aria-label="Aperçu du jeton">
+          <circle cx="36" cy="38" r="26" fill="rgba(0,0,0,0.35)" />
+          <circle cx="34" cy="34" r="26" fill={c.primary} stroke={c.accent} strokeWidth="5" />
+          <text x="34" y="43" textAnchor="middle" fontSize="26" fontWeight="900" fill={readable ? c.accent : '#ffffff'} fontFamily="Inter Variable, Inter, sans-serif">
+            9
+          </text>
+        </svg>
+      </div>
+      <div className="field">
+        <span className="label">Jeton</span>
+        <div className="row wrap">
+          {choices.map((x) => (
+            <button key={'p' + x} className={'swatch' + (c.primary === x ? ' on' : '')} style={{ background: x, width: 36, height: 36 }} onClick={() => onChange({ ...c, primary: x })} aria-label={x} />
+          ))}
+          <input type="color" value={c.primary} onChange={(e) => onChange({ ...c, primary: e.target.value })} aria-label="Autre couleur" />
+        </div>
+      </div>
+      <div className="field">
+        <span className="label">Contour</span>
+        <div className="row wrap">
+          {choices.map((x) => (
+            <button key={'a' + x} className={'swatch' + (c.accent === x ? ' on' : '')} style={{ background: x, width: 36, height: 36 }} onClick={() => onChange({ ...c, accent: x })} aria-label={x} />
+          ))}
+          <input type="color" value={c.accent} onChange={(e) => onChange({ ...c, accent: e.target.value })} aria-label="Autre couleur" />
+        </div>
+      </div>
+      <div className="row end">
+        <button
+          className={'btn ' + (colorsFrom === team.name ? '' : 'primary')}
+          onClick={() => {
+            applyTeamColors({ ...team, colors: c });
+            toast(`Les jetons ont les couleurs de ${team.name}`, 'success');
+            onClose();
+          }}
+        >
+          {colorsFrom === team.name ? 'Déjà sur les jetons ✓' : 'Utiliser pour les jetons'}
+        </button>
+      </div>
+    </Sheet>
   );
 }

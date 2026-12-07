@@ -3,10 +3,13 @@ import { Circle, Group, Label, Line, Tag, Text } from 'react-konva';
 import type Konva from 'konva';
 import type { Piece } from '../model/types';
 import { shade, textOn } from '../state/settings';
+import { contrast } from '../team/colors';
 
 interface TokenProps {
   piece: Piece;
   color: string;
+  /** Couleur de contour de l'équipe (sinon : blanc ou foncé selon le fond). */
+  accent?: string;
   R: number;
   /** Rotation à appliquer au texte pour qu'il reste droit (surface pivotée). */
   textRotation: number;
@@ -20,7 +23,7 @@ interface TokenProps {
 }
 
 export const Token = forwardRef<Konva.Group, TokenProps>(function Token(
-  { piece, color, R, textRotation, showName, ghost, selected, x, y, wedgeRef },
+  { piece, color, accent, R, textRotation, showName, ghost, selected, x, y, wedgeRef },
   ref,
 ) {
   if (piece.kind === 'cone') {
@@ -38,7 +41,9 @@ export const Token = forwardRef<Konva.Group, TokenProps>(function Token(
       </Group>
     );
   }
-  const fg = textOn(color);
+  // Numéro dans la couleur de contour de l'équipe quand elle se lit bien (ex. Sabres : bleu et or).
+  const fg = accent && contrast(accent, color) >= 2.6 ? accent : textOn(color);
+  const ring = accent ?? (textOn(color) === '#ffffff' ? 'rgba(255,255,255,0.95)' : 'rgba(15,23,42,0.85)');
   const isGoalie = piece.role === 'G';
   const label = piece.number !== undefined ? String(piece.number) : piece.role ?? '';
   return (
@@ -67,8 +72,8 @@ export const Token = forwardRef<Konva.Group, TokenProps>(function Token(
         fillRadialGradientStartRadius={0}
         fillRadialGradientEndRadius={R * 1.1}
         fillRadialGradientColorStops={[0, shade(color, 0.35), 0.7, color, 1, shade(color, -0.25)]}
-        stroke={isGoalie ? '#0f172a' : fg === '#ffffff' ? 'rgba(255,255,255,0.95)' : 'rgba(15,23,42,0.85)'}
-        strokeWidth={isGoalie ? R * 0.22 : R * 0.12}
+        stroke={isGoalie ? '#0f172a' : ring}
+        strokeWidth={isGoalie ? R * 0.22 : accent ? R * 0.17 : R * 0.12}
         dash={ghost ? [R * 0.35, R * 0.2] : undefined}
       />
       <Group rotation={textRotation}>

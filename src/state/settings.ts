@@ -5,6 +5,11 @@ import type { CreaseStyle, Format } from '../model/types';
 export interface Settings {
   homeColor: string;
   awayColor: string;
+  /** Contour des jetons (vide = automatique). */
+  homeAccent: string;
+  awayAccent: string;
+  /** Nom de l'équipe dont viennent nos couleurs (affichage). */
+  homeColorsFrom: string;
   floorColor: string;
   crease: CreaseStyle;
   /** Multiplicateur de vitesse d'animation (1 = normal). */
@@ -29,6 +34,9 @@ export const useSettings = create<Settings & { set: (p: Partial<Settings>) => vo
     (set) => ({
       homeColor: '#e53950',
       awayColor: '#f4f4f5',
+      homeAccent: '',
+      awayAccent: '',
+      homeColorsFrom: '',
       floorColor: '#1d4f91',
       crease: 'rect',
       speed: 1,

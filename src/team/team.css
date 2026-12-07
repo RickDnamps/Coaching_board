@@ -32,3 +32,31 @@
     margin-left: auto;
   }
 }
+
+/* Logo et couleurs de l'équipe */
+.team-logo {
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  object-fit: contain;
+  background: rgba(255, 255, 255, 0.92);
+  border: 3px solid rgba(255, 255, 255, 0.3);
+  flex: none;
+}
+.team-colors {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  min-height: 36px;
+  padding: 0 12px 0 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-weight: 800;
+  font-size: 13px;
+}
+.team-colors .swatch {
+  width: 24px;
+  height: 24px;
+}

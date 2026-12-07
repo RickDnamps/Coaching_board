@@ -17,7 +17,7 @@ export function SettingsSheet({ open, onClose, onRestored }: { open: boolean; on
         <span className="label">Nos couleurs</span>
         <div className="row wrap">
           {TEAM_COLORS.map((c) => (
-            <button key={c} className={'swatch' + (s.homeColor === c ? ' on' : '')} style={{ background: c, width: 38, height: 38 }} onClick={() => s.set({ homeColor: c })} aria-label={c} />
+            <button key={c} className={'swatch' + (s.homeColor === c ? ' on' : '')} style={{ background: c, width: 38, height: 38 }} onClick={() => s.set({ homeColor: c, homeAccent: '', homeColorsFrom: '' })} aria-label={c} />
           ))}
         </div>
       </div>
@@ -25,7 +25,7 @@ export function SettingsSheet({ open, onClose, onRestored }: { open: boolean; on
         <span className="label">Couleurs de l’adversaire</span>
         <div className="row wrap">
           {TEAM_COLORS.map((c) => (
-            <button key={c} className={'swatch' + (s.awayColor === c ? ' on' : '')} style={{ background: c, width: 38, height: 38 }} onClick={() => s.set({ awayColor: c })} aria-label={c} />
+            <button key={c} className={'swatch' + (s.awayColor === c ? ' on' : '')} style={{ background: c, width: 38, height: 38 }} onClick={() => s.set({ awayColor: c, awayAccent: '' })} aria-label={c} />
           ))}
         </div>
       </div>

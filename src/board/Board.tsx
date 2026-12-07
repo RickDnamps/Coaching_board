@@ -116,6 +116,7 @@ export function Board(props: BoardProps) {
     (team?: string) => (team === 'away' ? settings.awayColor : settings.homeColor),
     [settings.awayColor, settings.homeColor],
   );
+  const teamAccent = (team?: string) => (team === 'away' ? settings.awayAccent : settings.homeAccent) || undefined;
 
   // --- Étape affichée ------------------------------------------------------
   const [liveStep, setLiveStep] = useState(step);
@@ -795,7 +796,7 @@ export function Board(props: BoardProps) {
                 if (!piece) return null;
                 const end = m.track.pts[m.track.pts.length - 1];
                 return (
-                  <Token key={'g' + m.pieceId} piece={piece} color={teamColor(piece.team)} R={R} textRotation={textRot} showName={false} ghost x={end.x} y={end.y} />
+                  <Token key={'g' + m.pieceId} piece={piece} color={teamColor(piece.team)} accent={teamAccent(piece.team)} R={R} textRotation={textRot} showName={false} ghost x={end.x} y={end.y} />
                 );
               })}
             </Group>
@@ -829,7 +830,7 @@ export function Board(props: BoardProps) {
                     else wedgeRefs.current.delete(p.id);
                   }}
                   piece={p}
-                  color={teamColor(p.team)}
+                  color={teamColor(p.team)} accent={teamAccent(p.team)}
                   R={R}
                   textRotation={textRot}
                   showName={settings.showNames}

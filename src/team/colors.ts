@@ -77,7 +77,7 @@ export async function paletteFromImage(blob: Blob): Promise<TeamColors | null> {
     const raw = [...buckets.values()].map((b) => ({ n: b.n, c: b.sum.map((v) => v / b.n) as RGB })).sort((a, b) => b.n - a.n);
     const clusters: { n: number; c: RGB }[] = [];
     for (const x of raw) {
-      const near = clusters.find((cl) => dist(cl.c, x.c) < 48);
+      const near = clusters.find((cl) => dist(cl.c, x.c) < 30);
       if (near) {
         const n = near.n + x.n;
         near.c = near.c.map((v, i) => (v * near.n + x.c[i] * x.n) / n) as RGB;
@@ -94,7 +94,10 @@ export async function paletteFromImage(blob: Blob): Promise<TeamColors | null> {
     const primary = clusters.find((c) => vivid(c.c) && c.n > 0.04 * N * N) ?? clusters[0];
     // Contour : la plus présente qui tranche nettement avec la principale.
     const accent =
-      clusters.filter((c) => c !== primary && dist(c.c, primary.c) > 110).sort((a, b) => b.n * (vivid(b.c) ? 1.6 : 1) - a.n * (vivid(a.c) ? 1.6 : 1))[0]?.c ??
+      clusters
+        .filter((c) => c !== primary && dist(c.c, primary.c) > 110)
+        .map((c) => ({ c: c.c, score: c.n * (vivid(c.c) ? 1.6 : 1) * (1 + 4 * Math.abs(hsl(c.c).l - hsl(primary.c).l)) }))
+        .sort((a, b) => b.score - a.score)[0]?.c ??
       (hsl(primary.c).l > 0.6 ? ([15, 23, 42] as RGB) : ([255, 255, 255] as RGB));
     return { primary: hex(primary.c), accent: hex(accent) };
   } catch {

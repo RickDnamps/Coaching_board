@@ -90,7 +90,34 @@ export const carteDek = {
   standings: async (q: DivisionQuery) => (await call<{ rows: StandingsRow[] }>({ action: 'standings', ...q })).rows ?? [],
   teams: async (q: DivisionQuery) => (await call<{ teams: string[] }>({ action: 'teams', ...q })).teams ?? [],
   roster: async (q: DivisionQuery & { teamCode: string }) => (await call<{ players: RosterPlayer[] }>({ action: 'roster', ...q })).players ?? [],
+  /** Logo de l'équipe tel que la ligue l'affiche (image), ou null s'il n'y en a pas. */
+  teamLogo: (q: DivisionQuery & { teamCode: string; teamName?: string }) => callImage({ action: 'teamLogo', ...q }),
 };
+
+async function callImage(body: Record<string, unknown>): Promise<Blob | null> {
+  if (!BASE || !KEY) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), 15_000);
+  });
+  const request = (async () => {
+    const res = await fetch(`${BASE}/functions/v1/nbhpa`, {
+      method: 'POST',
+      headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) return null;
+    const type = res.headers.get('content-type') ?? '';
+    if (!type.startsWith('image/')) return null;
+    const blob = await res.blob();
+    return blob.size > 0 ? blob : null;
+  })().catch(() => null);
+  try {
+    return await Promise.race([request, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** Devine le format à partir du nom de saison ou de catégorie (« (4x4) », « 3x3 »…). */
 export function guessFormat(...names: string[]): Format | undefined {

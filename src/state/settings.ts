@@ -7,6 +7,8 @@ export interface Settings {
   awayColor: string;
   /** Contour des jetons (vide = automatique). */
   homeAccent: string;
+  /** Lignes bleues sur la surface (comme à la HBLL). */
+  blueLines: boolean;
   awayAccent: string;
   /** Nom de l'équipe dont viennent nos couleurs (affichage). */
   homeColorsFrom: string;
@@ -35,6 +37,7 @@ export const useSettings = create<Settings & { set: (p: Partial<Settings>) => vo
       homeColor: '#e53950',
       awayColor: '#f4f4f5',
       homeAccent: '',
+      blueLines: true,
       awayAccent: '',
       homeColorsFrom: '',
       floorColor: '#1d4f91',

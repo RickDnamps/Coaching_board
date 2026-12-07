@@ -41,6 +41,7 @@ export const Thumbnail = memo(function Thumbnail({ play, variantIndex = 0 }: { p
       <path d={rinkOutlinePath(g)} fill={settings.floorColor} />
       <g clipPath={`url(#${clipId})`}>
         <rect x={0} y={0} width={L} height={W} fill={`url(#${clipId}l)`} />
+        {settings.blueLines && g.blueLines.map((x) => <rect key={'b' + x} x={x - 0.5} y={0} width={1} height={W} fill="#2f6cf6" />)}
         <rect x={L / 2 - 0.5} y={0} width={1} height={W} fill="#e3343f" />
         <circle cx={L / 2} cy={W / 2} r={g.centerCircleR} fill="none" stroke="#e3343f" strokeWidth={0.5} />
         {[g.goalLineX, L - g.goalLineX].map((x) => (

@@ -52,6 +52,10 @@ export function SettingsSheet({ open, onClose, onRestored }: { open: boolean; on
         </div>
       </div>
       <div className="toggle">
+        Lignes bleues sur la surface (comme à la HBLL)
+        <Switch on={s.blueLines} onChange={(v) => s.set({ blueLines: v })} />
+      </div>
+      <div className="toggle">
         Effets (traînées, « BUT! », vibrations)
         <Switch on={s.effects} onChange={(v) => s.set({ effects: v })} />
       </div>

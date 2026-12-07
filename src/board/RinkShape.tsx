@@ -6,6 +6,8 @@ import { shade } from '../state/settings';
 
 interface Props {
   g: RinkGeom;
+  /** Dessiner les lignes bleues (option HBLL). */
+  blueLines?: boolean;
   floor: string;
   /** Pixels par pied (pour les flous, qui ne suivent pas la transformation). */
   pxPerFt: number;
@@ -30,7 +32,7 @@ function roundRect(c: CanvasRenderingContext2D, x: number, y: number, w: number,
   c.closePath();
 }
 
-export function drawRink(c: CanvasRenderingContext2D, g: RinkGeom, floor: string, pxPerFt: number, logoRotation = 0) {
+export function drawRink(c: CanvasRenderingContext2D, g: RinkGeom, floor: string, pxPerFt: number, logoRotation = 0, blueLines = false) {
   const { L, W } = g;
   c.save();
 
@@ -94,6 +96,14 @@ export function drawRink(c: CanvasRenderingContext2D, g: RinkGeom, floor: string
   c.strokeStyle = 'rgba(255,255,255,0.35)';
   for (const z of g.benchZones) c.strokeRect(z.x0, 0.2, z.x1 - z.x0, 4);
   c.setLineDash([]);
+
+  // Lignes bleues (HBLL : zones défensive, neutre et offensive ; dégagement refusé, pas de hors-jeu)
+  if (blueLines) {
+    c.fillStyle = '#2f6cf6';
+    for (const x of g.blueLines) c.fillRect(x - 0.5, 0, 1, W);
+    c.fillStyle = 'rgba(255,255,255,0.35)';
+    for (const x of g.blueLines) c.fillRect(x - 0.08, 0, 0.16, W);
+  }
 
   // Ligne centrale
   c.fillStyle = RED;
@@ -220,10 +230,10 @@ export function drawRink(c: CanvasRenderingContext2D, g: RinkGeom, floor: string
   c.restore();
 }
 
-export const RinkShape = memo(function RinkShape({ g, floor, pxPerFt, logoRotation }: Props) {
+export const RinkShape = memo(function RinkShape({ g, floor, pxPerFt, logoRotation, blueLines }: Props) {
   const scene = useCallback(
-    (ctx: Context) => drawRink(ctx._context, g, floor, pxPerFt, logoRotation),
-    [g, floor, pxPerFt, logoRotation],
+    (ctx: Context) => drawRink(ctx._context, g, floor, pxPerFt, logoRotation, blueLines),
+    [g, floor, pxPerFt, logoRotation, blueLines],
   );
   return <Shape listening={false} perfectDrawEnabled={false} sceneFunc={scene} />;
 });

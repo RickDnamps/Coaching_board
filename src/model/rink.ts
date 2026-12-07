@@ -21,6 +21,8 @@ export interface RinkGeom {
   lineW: number;
   /** Zones de changement (devant les bancs), le long de la bande du haut. */
   benchZones: { x0: number; x1: number }[];
+  /** Lignes bleues (zones défensive, neutre, offensive) : présentes à la HBLL. */
+  blueLines: number[];
 }
 
 export function rinkGeom(L: number, W: number, crease: CreaseStyle): RinkGeom {
@@ -48,6 +50,8 @@ export function rinkGeom(L: number, W: number, crease: CreaseStyle): RinkGeom {
     creaseHalfW: crease === 'rect' ? 5 : 6,
     warnDepth: 3,
     lineW: 0.9,
+    // Position des lignes bleues : environ 36 % et 64 % de la longueur (surface HBLL).
+    blueLines: [L * 0.36, L * 0.64],
     benchZones: [
       { x0: L / 2 - L * 0.2, x1: L / 2 - L * 0.04 },
       { x0: L / 2 + L * 0.04, x1: L / 2 + L * 0.2 },

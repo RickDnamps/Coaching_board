@@ -144,6 +144,24 @@ export function EditorScreen() {
     if (scrubBar.current) scrubBar.current.style.transform = 'scaleX(0)';
   }, [clock]);
 
+  // Le jeu de la bibliothèque suit « Avec mes joueurs » : ligne, équipe, présences ou numéros
+  // changés (ici ou dans « Mon équipe », écran quitté entre-temps) → rouvert avec les bons joueurs.
+  const reopenRef = useRef(reopenWithLineup);
+  reopenRef.current = reopenWithLineup;
+  useEffect(() => {
+    reopenRef.current();
+    return useLineup.subscribe((s, p) => {
+      if (
+        s.enabled !== p.enabled ||
+        s.attId !== p.attId ||
+        s.defId !== p.defId ||
+        s.team?.id !== p.team?.id ||
+        s.team?.updatedAt !== p.team?.updatedAt
+      )
+        reopenRef.current();
+    });
+  }, []);
+
   const togglePlay = () => {
     if (exporting.current) return;
     if (playing) {
@@ -606,7 +624,7 @@ export function EditorScreen() {
         </div>
       </div>
 
-      <LineupSheet open={lineupOpen} onClose={() => setLineupOpen(false)} onChange={reopenWithLineup} />
+      <LineupSheet open={lineupOpen} onClose={() => setLineupOpen(false)} />
       <PiecesSheet open={sheet === 'pieces'} onClose={() => setSheet(null)} play={play} focusId={selPiece?.id} />
       <BadSheet open={sheet === 'bad'} onClose={() => setSheet(null)} steps={play.variants[0].steps.length} current={step} badCount={badCount} />
       <MoreSheet open={sheet === 'more'} onClose={() => setSheet(null)} play={play} onDeleted={back} />

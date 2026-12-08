@@ -38,7 +38,8 @@ export function LineupChip({ onClick }: { onClick: () => void }) {
   );
 }
 
-export function LineupSheet({ open, onClose, onChange }: { open: boolean; onClose: () => void; onChange?: () => void }) {
+// L'éditeur suit le store (useLineup.subscribe) : le jeu ouvert se met à jour tout seul.
+export function LineupSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const s = useLineup();
   const go = useNav((n) => n.go);
   useEffect(() => {
@@ -46,10 +47,7 @@ export function LineupSheet({ open, onClose, onChange }: { open: boolean; onClos
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   const team = s.team;
-  const set = (p: Parameters<typeof s.set>[0]) => {
-    s.set(p);
-    onChange?.();
-  };
+  const set = (p: Parameters<typeof s.set>[0]) => s.set(p);
   return (
     <Sheet open={open} onClose={onClose}>
       <h3 className="display">Avec mes joueurs</h3>
@@ -86,10 +84,11 @@ export function LineupSheet({ open, onClose, onChange }: { open: boolean; onClos
                       className={'chip' + (t.id === team.id ? ' on' : '')}
                       onClick={async () => {
                         useLineup.setState({ teamId: t.id, attId: undefined, defId: undefined });
+                        // « Mon équipe » s'ouvrira aussi sur cette équipe.
+                        localStorage.setItem('coaching-board-last-team', t.id);
                         await s.reload();
                         // Mes joueurs = mon équipe : ses couleurs vont aussi sur les jetons.
                         if (t.colors) useSettings.getState().set({ homeColor: t.colors.primary, homeAccent: t.colors.accent, homeColorsFrom: t.name });
-                        onChange?.();
                       }}
                     >
                       {t.name}
@@ -122,6 +121,8 @@ function LineChoice({ team, kind, label, value, onPick }: { team: TeamRoster; ki
   const lines = team.lines.filter((l) => l.kind === kind);
   if (!lines.length) return null;
   const byId = new Map(team.players.map((p) => [p.id, p]));
+  // Présences cochées : un absent de la ligne est remplacé par un présent dans les jeux.
+  const absent = (id: string) => team.present.length > 0 && !team.present.includes(id);
   return (
     <div className="field">
       <span className="label">{label}</span>
@@ -133,7 +134,7 @@ function LineChoice({ team, kind, label, value, onPick }: { team: TeamRoster; ki
               {visibleSlots(l, team.format)
                 .map((id) => (id ? byId.get(id) : undefined))
                 .filter(Boolean)
-                .map((p) => `${p!.number ?? ''} ${p!.name}`.trim())
+                .map((p) => `${p!.number ?? ''} ${p!.name}`.trim() + (absent(p!.id) ? ' (absent)' : ''))
                 .join(' · ') || '—'}
             </span>
           </button>

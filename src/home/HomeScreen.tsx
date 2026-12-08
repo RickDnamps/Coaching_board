@@ -177,10 +177,9 @@ function PlayCard({ play, onOpen, mine }: { play: Play; onOpen: () => void; mine
 
 function Hero({ onNew, onLibrary, onOpen }: { onNew: () => void; onLibrary: () => void; onOpen: (p: Play) => void }) {
   const lineup = useLineup();
-  const demo = useMemo(() => {
-    const p = LIBRARY.find((x) => x.libraryId === 'redonne-3c3') ?? LIBRARY[0];
-    return p ? personalize(p, activeLineup(lineup)) : p;
-  }, [lineup]);
+  // Le jeu d'origine est ouvert (openPlay le personnalise) : seul l'aperçu est personnalisé ici.
+  const base = LIBRARY.find((x) => x.libraryId === 'redonne-3c3') ?? LIBRARY[0];
+  const demo = useMemo(() => (base ? personalize(base, activeLineup(lineup)) : base), [base, lineup]);
   const speed = useSettings((s) => s.speed);
   const cv = useMemo(() => (demo ? compileVariant(demo, demo.variants[0], speed) : null), [demo, speed]);
   const clock = useMemo(() => new Clock(), []);
@@ -213,7 +212,7 @@ function Hero({ onNew, onLibrary, onOpen }: { onNew: () => void; onLibrary: () =
           <button className="btn primary" onClick={onNew}>
             <Plus size={20} /> Nouveau jeu
           </button>
-          <button className="btn" onClick={() => (demo ? onOpen(demo) : onLibrary())}>
+          <button className="btn" onClick={() => (base ? onOpen(base) : onLibrary())}>
             ▶ Voir l’exemple
           </button>
         </div>

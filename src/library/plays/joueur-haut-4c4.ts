@@ -130,7 +130,7 @@ export default definePlay({
     },
     {
       name: 'Pas bon : du mauvais côté',
-      note: 'Le 12 reste en haut, mais du mauvais côté du 22 : le 22 part le premier vers notre filet et le 12 ne le rattrape jamais.',
+      note: 'Le 12 reste en haut, mais du mauvais côté du 22 : le 22 part le premier vers notre filet et il ne le rattrape jamais.',
       fromStep: 0,
       steps: [
         {

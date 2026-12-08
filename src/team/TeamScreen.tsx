@@ -29,7 +29,7 @@ const LAST_KEY = 'coaching-board-last-team';
 export function TeamScreen() {
   const go = useNav((s) => s.go);
   const [teams, setTeams] = useState<TeamRoster[] | null>(null);
-  const [teamId, setTeamId] = useState<string | null>(localStorage.getItem(LAST_KEY));
+  const [teamId, setTeamId] = useState<string | null>(() => useLineup.getState().teamId ?? localStorage.getItem(LAST_KEY));
   const [tab, setTab] = useState<'players' | 'lines'>('players');
   const [importOpen, setImportOpen] = useState(false);
   const [refresh, setRefresh] = useState(false);
@@ -48,10 +48,25 @@ export function TeamScreen() {
 
   const team = teams?.find((t) => t.id === teamId) ?? teams?.[0];
   useEffect(() => {
-    if (team) localStorage.setItem(LAST_KEY, team.id);
-    // L'équipe affichée ici devient celle des jeux « avec mes joueurs ».
-    if (team && useLineup.getState().teamId !== team.id) useLineup.setState({ teamId: team.id, attId: undefined, defId: undefined });
-  }, [team]);
+    if (!team) return;
+    localStorage.setItem(LAST_KEY, team.id);
+    // Pas encore d'équipe « avec mes joueurs » (ou elle n'existe plus) : celle affichée ici.
+    // Les lignes choisies ne sont jamais remises à zéro à l'ouverture.
+    const cur = useLineup.getState().teamId;
+    if (!cur || !teams?.some((t) => t.id === cur)) {
+      useLineup.setState({ teamId: team.id, attId: undefined, defId: undefined });
+      useLineup.getState().reload();
+    }
+  }, [team, teams]);
+
+  /** Changer d'équipe ici (bouton) : elle devient aussi celle des jeux « avec mes joueurs ». */
+  const selectTeam = (id: string | null) => {
+    setTeamId(id);
+    if (id) localStorage.setItem(LAST_KEY, id);
+    else localStorage.removeItem(LAST_KEY);
+    if (useLineup.getState().teamId !== (id ?? undefined)) useLineup.setState({ teamId: id ?? undefined, attId: undefined, defId: undefined });
+    useLineup.getState().reload();
+  };
 
   // Modifications + sauvegarde (anti-rebond)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -69,7 +84,7 @@ export function TeamScreen() {
   const addTeam = async (t: TeamRoster) => {
     await saveTeam(t);
     setTeams((list) => [t, ...(list ?? []).filter((x) => x.id !== t.id)]);
-    setTeamId(t.id);
+    selectTeam(t.id);
   };
 
   const createManual = async () => {
@@ -136,7 +151,7 @@ export function TeamScreen() {
           {teams.length > 1 && (
             <div className="filters">
               {teams.map((t) => (
-                <button key={t.id} className={'chip' + (t.id === team.id ? ' on' : '')} onClick={() => setTeamId(t.id)}>
+                <button key={t.id} className={'chip' + (t.id === team.id ? ' on' : '')} onClick={() => selectTeam(t.id)}>
                   {t.name}
                 </button>
               ))}
@@ -262,7 +277,9 @@ export function TeamScreen() {
               onClick={async () => {
                 if (!(await confirmBox(`Supprimer « ${team.name} » ?`, 'Les joueurs et les lignes de cette équipe seront effacés de l’appareil.', 'Supprimer', true))) return;
                 await deleteTeam(team.id);
-                setTeams((list) => (list ?? []).filter((t) => t.id !== team.id));
+                const rest = (teams ?? []).filter((t) => t.id !== team.id);
+                setTeams(rest);
+                selectTeam(rest[0]?.id ?? null);
                 setMoreOpen(false);
               }}
             >

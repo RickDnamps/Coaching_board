@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { personalize, personalizeText } from './lineup';
+import { assignLineup, personalize, personalizeText } from './lineup';
 import { LIBRARY } from '../library';
+import type { Play } from '../model/types';
 import type { TeamRoster } from './types';
 
 const names = new Map([
@@ -61,6 +62,191 @@ describe('jeux avec mes joueurs', () => {
     for (const play of LIBRARY) {
       const out = personalize(play, lu);
       expect(out.pieces.length).toBe(play.pieces.length);
+    }
+  });
+});
+
+describe('légendes : règles du français', () => {
+  const n4 = new Map([[4, 'Matéo']]);
+  it('ne remplace jamais un nombre nu (décompte, score, durée)', () => {
+    expect(personalizeText('On est 4 contre 3.', n4)).toBe('On est 4 contre 3.');
+    expect(personalizeText('À 3 contre 4, on forme un triangle', n4)).toBe('À 3 contre 4, on forme un triangle');
+    expect(personalizeText('1… 2… 3… 4…', n4)).toBe('1… 2… 3… 4…');
+    expect(personalizeText('Score 9-1, on mène 1-9, il reste 9 secondes, 17 ans, 9 h 30', names)).toBe(
+      'Score 9-1, on mène 1-9, il reste 9 secondes, 17 ans, 9 h 30',
+    );
+  });
+  it('protège « le 2 contre 1 »', () => {
+    expect(personalizeText('Le 4 contre 3 se joue vite', n4)).toBe('Le 4 contre 3 se joue vite');
+  });
+  it('élide « que », « lorsque », « puisque » devant une voyelle', () => {
+    expect(personalizeText('sur la même ligne que le 17', names)).toBe('sur la même ligne qu’Emanuel');
+    expect(personalizeText('Que le 9 tire', names)).toBe('Qu’Antoine tire');
+    expect(personalizeText('lorsque le 17 arrive', names)).toBe('lorsqu’Emanuel arrive');
+    expect(personalizeText('puisque le 9 est seul', names)).toBe('puisqu’Antoine est seul');
+    expect(personalizeText('jusqu’à ce que le 9 revienne', names)).toBe('jusqu’à ce qu’Antoine revienne');
+    expect(personalizeText('pour que le 4 revienne', n4)).toBe('pour que Matéo revienne');
+    expect(personalizeText('plus vite que du 4', n4)).toBe('plus vite que de Matéo');
+  });
+  it('ne traite pas « leur » ni « son » comme un article de chez nous', () => {
+    expect(personalizeText('Leur 9 attend', names)).toBe('Leur 9 attend');
+    expect(personalizeText('son 9 attend', names)).toBe('son 9 attend');
+  });
+  it('accorde le pluriel « les / aux / des 9 et 17 »', () => {
+    const three = new Map([...names, [4, 'Matéo']]);
+    expect(personalizeText('Les 9 et 17 montent', names)).toBe('Antoine et Emanuel montent');
+    expect(personalizeText('la passe aux 9 et 17', names)).toBe('la passe à Antoine et à Emanuel');
+    expect(personalizeText('le jeu des 9 et 4', three)).toBe('le jeu d’Antoine et de Matéo');
+    expect(personalizeText('les 9 ou 17', names)).toBe('Antoine ou Emanuel');
+  });
+  it('« de Yannick », mais « d’Yves » et « d’Hugo »', () => {
+    expect(personalizeText('la palette du 7', new Map([[7, 'Yannick']]))).toBe('la palette de Yannick');
+    expect(personalizeText('la palette du 7', new Map([[7, 'Yves']]))).toBe('la palette d’Yves');
+    expect(personalizeText('la palette du 7', new Map([[7, 'Hugo']]))).toBe('la palette d’Hugo');
+    expect(personalizeText('que le 7 tire', new Map([[7, 'Yoan']]))).toBe('que Yoan tire');
+  });
+  it('garde les bonnes formes « du / au / notre / # / jusqu’au »', () => {
+    expect(personalizeText('arrêt du 30', new Map([[30, 'Olivier']]))).toBe('arrêt d’Olivier');
+    expect(personalizeText('Du 4 au 9', new Map([...names, [4, 'Matéo']]))).toBe('De Matéo à Antoine');
+    expect(personalizeText('notre 4 et #9', new Map([...names, [4, 'Matéo']]))).toBe('Matéo et Antoine');
+    expect(personalizeText('jusqu’au 9', names)).toBe('jusqu’à Antoine');
+  });
+  it('un adversaire qui porte le numéro d’un de nos joueurs devient « leur 10 »', () => {
+    const theirs = new Set([10]);
+    expect(personalizeText('Le 10 est seul et marque', names, theirs)).toBe('Leur 10 est seul et marque');
+    expect(personalizeText('à travers le bâton du 10, puis au 10', names, theirs)).toBe('à travers le bâton de leur 10, puis à leur 10');
+    expect(personalizeText('Le 9 passe au 17', names, theirs)).toBe('Antoine passe à Emanuel');
+    expect(personalizeText('le 10 de l’adversaire vole la balle', names, theirs)).toBe('le 10 de l’adversaire vole la balle');
+  });
+});
+
+describe('placement des joueurs', () => {
+  const lib = (id: string) => LIBRARY.find((p) => p.libraryId === id)!;
+  const base: TeamRoster = {
+    id: 't',
+    name: 'Bulldog',
+    format: '4c4',
+    players: [
+      { id: 'a', name: 'Antoine P.', number: 9, position: 'A' },
+      { id: 'e', name: 'Emanuel B.', number: 21, position: 'A' },
+      { id: 'm', name: 'Matéo L.', number: 55, position: 'D' },
+      { id: 'z', name: 'Zachary R.', number: 77, position: 'D' },
+      { id: 'h', name: 'Hugo T.', number: 44, position: 'D' },
+      { id: 'x', name: 'Xavier V.', number: 88, position: 'A' },
+      { id: 'y', name: 'Yan C.', position: '?' },
+      { id: 'g', name: 'Anthony R.', number: 29, position: 'G' },
+      { id: 'g2', name: 'Olivier S.', number: 31, position: '?' },
+    ],
+    present: ['a', 'e', 'm', 'z', 'h', 'x', 'y', 'g', 'g2'],
+    lines: [
+      { id: 'att', kind: 'att', name: 'Duo 1', slots: ['a', 'e'] },
+      { id: 'def', kind: 'def', name: 'Paire 1', slots: ['m', 'z'] },
+      { id: 'pp', kind: 'pp', name: 'Avantage 1', slots: ['x', 'y', 'h', 'm'] },
+      { id: 'pk', kind: 'pk', name: 'Désavantage 1', slots: ['x', 'h', 'z'] },
+      { id: 'g1', kind: 'g', name: 'Gardien', slots: ['g'] },
+      { id: 'g2l', kind: 'g', name: 'Gardien', slots: ['g2'] },
+    ],
+    updatedAt: 0,
+  };
+  const lu = (t: TeamRoster) => ({ team: t, att: t.lines.find((l) => l.id === 'att'), def: t.lines.find((l) => l.id === 'def') });
+  const placed = (play: Play, t: TeamRoster) => [...assignLineup(play, lu(t)).values()].map((p) => p.id);
+  const homeIds = (play: Play) => play.pieces.filter((p) => p.team === 'home' && p.kind === 'player').map((p) => p.id);
+
+  it('les jeux « special » avec un remplaçant au banc gardent la ligne choisie', () => {
+    for (const id of ['changement-balle-4c4', 'prolongation-garder-balle-3c3']) {
+      const ids = placed(lib(id), base);
+      expect(ids).toContain('a');
+      expect(ids).toContain('e');
+    }
+    // Les vrais jeux d'avantage / de désavantage prennent les unités spéciales.
+    expect(placed(lib('avantage-numerique-4c3'), base)).toEqual(expect.arrayContaining(['x', 'y', 'h', 'm']));
+    expect(placed(lib('desavantage-numerique-3c4'), base)).toEqual(expect.arrayContaining(['x', 'h', 'z']));
+  });
+
+  it('un joueur n’est jamais placé deux fois', () => {
+    const t = { ...base, lines: base.lines.map((l) => (l.id === 'def' ? { ...l, slots: ['a', 'z'] } : l)) };
+    for (const play of LIBRARY) {
+      const ids = placed(play, t);
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+  });
+
+  it('le gardien est un gardien présent, jamais un patineur de remplacement', () => {
+    const t = { ...base, present: base.present.filter((id) => id !== 'g') };
+    const play = lib('redonne-3c3');
+    const a = assignLineup(play, lu(t));
+    expect(a.get('G')!.id).toBe('g2');
+    for (const p of LIBRARY) {
+      const out = assignLineup(p, lu(base));
+      for (const [pid, tp] of out) if (tp.id === 'g2' || tp.id === 'g') expect(p.pieces.find((x) => x.id === pid)!.role).toBe('G');
+    }
+  });
+
+  it('les absents de la ligne sont remplacés par des présents', () => {
+    const t = { ...base, present: base.present.filter((id) => id !== 'e') };
+    const ids = placed(lib('ecran-retour-4c4'), t);
+    expect(ids).not.toContain('e');
+    expect(ids).toEqual(expect.arrayContaining(['a', 'm', 'z']));
+  });
+
+  it('équipe 3c3 dans un jeu 4c4 : le 2e D vient de l’autre ligne de défense, pas de l’attaque', () => {
+    const t: TeamRoster = {
+      ...base,
+      format: '3c3',
+      lines: [
+        { id: 'att', kind: 'att', name: 'Duo 1', slots: ['a', 'e'] },
+        { id: 'def', kind: 'def', name: 'Défenseur 1', slots: ['m'] },
+        { id: 'def2', kind: 'def', name: 'Défenseur 2', slots: ['z'] },
+      ],
+    };
+    const play = lib('ecran-retour-4c4');
+    const a = assignLineup(play, lu(t));
+    const byRole = (role: string) => play.pieces.filter((p) => p.team === 'home' && p.role === role).map((p) => a.get(p.id)?.id);
+    expect(byRole('D').sort()).toEqual(['m', 'z']);
+    expect([...byRole('C'), ...byRole('A')].sort()).toEqual(['a', 'e']);
+  });
+
+  it('présences jamais cochées : tout l’effectif peut remplacer', () => {
+    const t = { ...base, present: [] };
+    const play = lib('ecran-retour-4c4');
+    expect(assignLineup(play, lu(t)).size).toBe(homeIds(play).length);
+  });
+
+  it('un joueur sans numéro n’affiche pas celui du jeu', () => {
+    const out = personalize(lib('avantage-numerique-4c3'), lu(base));
+    const yan = out.pieces.find((p) => p.name === 'Yan')!;
+    expect(yan.number).toBeUndefined();
+  });
+
+  it('jeton sans joueur : il perd le numéro du jeu si un de nos joueurs le porte', () => {
+    const play = lib('ecran-retour-4c4');
+    const libNums = play.pieces.filter((p) => p.team === 'home' && p.kind === 'player' && p.role !== 'G').map((p) => p.number!);
+    // Une seule joueuse présente, qui porte le numéro d'un des jetons du jeu.
+    const t: TeamRoster = { ...base, players: [{ id: 'a', name: 'Antoine P.', number: libNums[1], position: 'A' }], present: ['a'], lines: [{ id: 'att', kind: 'att', name: 'Duo 1', slots: ['a', null] }] };
+    const out = personalize(play, lu(t));
+    const nums = out.pieces.filter((p) => p.team === 'home' && p.kind === 'player' && p.role !== 'G').map((p) => p.number);
+    expect(nums.filter((n) => n === libNums[1]).length).toBe(1);
+  });
+
+  it('un vrai numéro identique à celui d’un adversaire : la légende dit « leur »', () => {
+    const play = lib('attaque-1-2-3-4c4');
+    const away = play.pieces.find((p) => p.team === 'away' && p.kind === 'player' && p.number !== undefined)!.number!;
+    const t = { ...base, players: base.players.map((p) => (p.id === 'e' ? { ...p, number: away } : p)) };
+    const out = personalize(play, lu(t));
+    expect(out.pieces.filter((p) => p.team === 'away')).toEqual(play.pieces.filter((p) => p.team === 'away'));
+    const texts = out.variants.flatMap((v) => [v.note ?? '', v.initial.caption ?? '', ...v.steps.map((s) => s.caption ?? '')]).join(' ');
+    expect(texts).not.toMatch(new RegExp(String.raw`(^|\s)(le|du|au) ${away}\b`, 'i'));
+  });
+
+  it('les numéros de l’adversaire ne changent jamais dans les textes', () => {
+    for (const play of LIBRARY) {
+      const out = personalize(play, lu(base));
+      const away = play.pieces.filter((p) => p.team === 'away' && p.number !== undefined).map((p) => p.number!);
+      const all = (p: Play) => JSON.stringify(p.variants.map((v) => [v.note, v.initial.caption, v.steps.map((s) => s.caption)]));
+      for (const n of away) {
+        const count = (s: string) => (s.match(new RegExp(String.raw`\b${n}\b`, 'g')) ?? []).length;
+        expect(count(all(out))).toBeGreaterThanOrEqual(count(all(play)) - 0);
+      }
     }
   });
 });

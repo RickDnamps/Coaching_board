@@ -62,8 +62,6 @@ export function activeLineup(s: Pick<LineupState, 'enabled' | 'team' | 'attId' |
   return { team: s.team, att, def };
 }
 
-const isFwd = (p: Piece) => p.role !== 'D' && p.role !== 'G';
-
 /** Prénom affiché : le prénom seul, sauf si deux joueurs de l'équipe ont le même. */
 export function displayName(p: TeamPlayer, team: TeamRoster): string {
   const first = p.name.split(' ')[0];
@@ -71,57 +69,113 @@ export function displayName(p: TeamPlayer, team: TeamRoster): string {
   return twins ? p.name : first;
 }
 
+
+type Lineup = { team: TeamRoster; att?: Line; def?: Line };
+
+/**
+ * Unité spéciale à utiliser : seulement pour les vrais jeux d'avantage ou de désavantage
+ * numérique (pas d'après le nombre de jetons : un remplaçant au banc compterait comme joueur).
+ */
+function specialKind(play: Play): 'pp' | 'pk' | undefined {
+  if (play.category !== 'special') return undefined;
+  const tags = play.tags.map((t) => t.toLowerCase());
+  const id = play.libraryId ?? '';
+  if (tags.includes('désavantage numérique') || id.startsWith('desavantage-numerique')) return 'pk';
+  if (tags.includes('avantage numérique') || id.startsWith('avantage-numerique')) return 'pp';
+  return undefined;
+}
+
 /** Joueurs à placer : ligne d'attaque, ligne de défense (ou unité spéciale), gardien, puis les autres présents. */
-function pickPlayers(play: Play, lu: { team: TeamRoster; att?: Line; def?: Line }) {
+function pickPlayers(play: Play, lu: Lineup) {
   const { team } = lu;
   const byId = new Map(team.players.map((p) => [p.id, p]));
-  const ids = (l?: Line) => (l ? visibleSlots(l, team.format).filter((x): x is string => !!x && byId.has(x)) : []);
+  const known = (x: string | null | undefined): x is string => !!x && byId.has(x);
+  // Présences jamais cochées : tout l'effectif compte comme présent.
+  const present = new Set(team.present.filter((id) => byId.has(id)));
+  const here = (id: string) => !present.size || present.has(id);
+
+  // Gardien : le premier gardien présent des lignes « Gardien », sinon un gardien présent.
+  const gIds = team.lines.filter((l) => l.kind === 'g').flatMap((l) => l.slots).filter(known);
+  const goalie =
+    gIds.find((id) => present.has(id)) ??
+    team.players.find((p) => p.position === 'G' && present.has(p.id))?.id ??
+    gIds[0] ??
+    (present.size ? undefined : team.players.find((p) => p.position === 'G')?.id);
+
+  const ids = (l?: Line) => (l ? visibleSlots(l, team.format).filter(known) : []);
   let fwd = ids(lu.att);
   let def = ids(lu.def);
-  // Unités spéciales : avantage si on a plus de joueurs que l'adversaire, désavantage sinon.
-  if (play.category === 'special') {
-    const n = (team: string) => play.pieces.filter((p) => p.team === team && p.kind === 'player' && p.role !== 'G').length;
-    const kind = n('home') > n('away') ? 'pp' : n('home') < n('away') ? 'pk' : undefined;
-    const unit = kind ? team.lines.find((l) => l.kind === kind) : undefined;
-    if (unit) {
-      const roles = slotRoles(unit.kind, team.format);
-      const slots = visibleSlots(unit, team.format);
-      fwd = slots.filter((id, i) => id && byId.has(id) && roles[i] !== 'D') as string[];
-      def = slots.filter((id, i) => id && byId.has(id) && roles[i] === 'D') as string[];
-    }
+  const kind = specialKind(play);
+  const unit = kind ? team.lines.find((l) => l.kind === kind) : undefined;
+  if (unit) {
+    const roles = slotRoles(unit.kind, team.format);
+    const slots = visibleSlots(unit, team.format);
+    fwd = slots.filter((id, i): id is string => known(id) && roles[i] !== 'D');
+    def = slots.filter((id, i): id is string => known(id) && roles[i] === 'D');
   }
-  const goalie = team.lines.find((l) => l.kind === 'g')?.slots.find((x) => x && byId.has(x)) ?? team.players.find((p) => p.position === 'G' && team.present.includes(p.id))?.id;
-  const used = new Set([...fwd, ...def, goalie].filter(Boolean) as string[]);
-  // Remplaçants (si le jeu a plus de joueurs que la ligne) : présents, bonne position d'abord.
-  const spare = (pos: 'A' | 'D') =>
-    team.players
-      .filter((p) => !used.has(p.id) && team.present.includes(p.id) && p.position !== 'G')
-      .sort((a, b) => (a.position === pos ? 0 : 1) - (b.position === pos ? 0 : 1))
-      .map((p) => p.id);
-  return { byId, fwd, def, goalie, used, spare };
+  // Absents et gardien retirés ; un joueur présent dans les deux lignes ne joue qu'une fois.
+  const keep = (id: string) => here(id) && id !== goalie;
+  fwd = [...new Set(fwd.filter(keep))];
+  def = [...new Set(def.filter(keep))];
+  const both = new Set(fwd.filter((id) => def.includes(id)));
+  if (both.size) {
+    fwd = fwd.filter((id) => !both.has(id) || byId.get(id)!.position !== 'D');
+    def = def.filter((id) => !both.has(id) || byId.get(id)!.position === 'D');
+  }
+
+  // Remplaçants (trous dans la ligne, ou plus de joueurs dans le jeu) : présents, d'abord
+  // ceux des autres lignes du même type, puis la bonne position, puis le reste de la ligne choisie.
+  const chosen = new Set([...fwd, ...def]);
+  const spare = (pos: 'A' | 'D') => {
+    const mates = team.lines.filter((l) => l.kind === (pos === 'D' ? 'def' : 'att')).flatMap(ids);
+    const rank = (p: TeamPlayer) => (p.position === pos ? 0 : p.position === '?' ? 1 : chosen.has(p.id) ? 2 : 3);
+    const others = [...team.players].sort((a, b) => rank(a) - rank(b)).map((p) => p.id);
+    return [...new Set([...mates, ...others])].filter((id) => here(id) && id !== goalie && !gIds.includes(id) && byId.get(id)!.position !== 'G');
+  };
+  return { byId, fwd, def, goalie, spare };
+}
+
+/** Association jeton de notre équipe → joueur de l'équipe (chaque joueur au plus une fois). */
+export function assignLineup(play: Play, lu: Lineup): Map<string, TeamPlayer> {
+  const { byId, fwd, def, goalie, spare } = pickPlayers(play, lu);
+  const qF = [...fwd];
+  const qD = [...def];
+  const used = new Set<string>(goalie ? [goalie] : []);
+  const assign = new Map<string, TeamPlayer>();
+  const take = (q: string[]) => {
+    let id: string | undefined;
+    while ((id = q.shift()) !== undefined && used.has(id));
+    return id;
+  };
+  const put = (p: Piece, id: string | undefined) => {
+    if (!id) return false;
+    used.add(id);
+    assign.set(p.id, byId.get(id)!);
+    return true;
+  };
+  const home = play.pieces.filter((p) => p.team === 'home' && p.kind === 'player');
+  const g = home.find((p) => p.role === 'G');
+  if (g && goalie) assign.set(g.id, byId.get(goalie)!);
+  const skaters = home.filter((p) => p.role !== 'G');
+  const posOf = (p: Piece): 'A' | 'D' => (p.role === 'D' ? 'D' : 'A');
+  // 1) chaque jeton prend dans sa ligne : D dans la défense, les attaquants dans l'attaque
+  for (const p of skaters) put(p, take(posOf(p) === 'D' ? qD : qF));
+  // 2) les trous : les autres présents (autres lignes du même type d'abord)
+  for (const p of skaters) if (!assign.has(p.id)) put(p, spare(posOf(p)).find((id) => !used.has(id)));
+  // 3) en dernier : ce qui reste dans l'autre ligne
+  for (const p of skaters) if (!assign.has(p.id)) put(p, take(posOf(p) === 'D' ? qF : qD));
+  return assign;
 }
 
 /**
  * Jeu « avec mes joueurs » : jetons de notre équipe renommés et renumérotés, légendes adaptées.
  * Seuls les jeux de la bibliothèque sont personnalisés (les jeux de l'utilisateur gardent les siens).
  */
-export function personalize(play: Play, lu: { team: TeamRoster; att?: Line; def?: Line } | null): Play {
+export function personalize(play: Play, lu: Lineup | null): Play {
   if (!lu || play.source !== 'library') return play;
-  const { byId, fwd, def, goalie, used, spare } = pickPlayers(play, lu);
-  const qF = [...fwd];
-  const qD = [...def];
-  const home = play.pieces.filter((p) => p.team === 'home' && p.kind === 'player');
-  const assign = new Map<string, TeamPlayer>();
-  const take = (q: string[], pos: 'A' | 'D') => {
-    const id = q.shift() ?? spare(pos).find((x) => !used.has(x));
-    if (!id) return undefined;
-    used.add(id);
-    return byId.get(id);
-  };
-  for (const p of home) if (p.role === 'G' && goalie) assign.set(p.id, byId.get(goalie)!);
-  for (const p of home) if (p.role === 'D') { const t = take(qD, 'D') ?? take(qF, 'A'); if (t) assign.set(p.id, t); }
-  for (const p of home) if (isFwd(p)) { const t = take(qF, 'A') ?? take(qD, 'D'); if (t) assign.set(p.id, t); }
+  const assign = assignLineup(play, lu);
   if (!assign.size) return play;
+  const home = play.pieces.filter((p) => p.team === 'home' && p.kind === 'player');
 
   // Numéro d'origine → prénom, pour les légendes (seulement s'il n'y a pas d'ambiguïté avec l'adversaire).
   const awayNumbers = new Set(play.pieces.filter((p) => p.team === 'away').map((p) => p.number));
@@ -130,11 +184,18 @@ export function personalize(play: Play, lu: { team: TeamRoster; att?: Line; def?
     const t = assign.get(p.id);
     if (t && p.number !== undefined && !awayNumbers.has(p.number)) names.set(p.number, displayName(t, lu.team));
   }
-  const fix = (s?: string) => (s ? personalizeText(s, names) : s);
+  // Un vrai numéro placé qui est aussi celui d'un adversaire : « le 10 » devient « leur 10 ».
+  const placed = new Set([...assign.values()].map((t) => t.number).filter((n): n is number => n !== undefined));
+  const theirs = new Set([...awayNumbers].filter((n): n is number => n !== undefined && placed.has(n) && !names.has(n)));
+  const fix = (s?: string) => (s ? personalizeText(s, names, theirs) : s);
 
+  // Jeton resté sans joueur : il garde le numéro du jeu, sauf si c'est le vrai numéro d'un de nos joueurs.
+  const roster = new Set(lu.team.players.map((p) => p.number).filter((n) => n !== undefined));
   const pieces = play.pieces.map((p) => {
     const t = assign.get(p.id);
-    return t ? { ...p, name: displayName(t, lu.team), number: t.number ?? p.number, star: t.star } : p;
+    if (t) return { ...p, name: displayName(t, lu.team), number: t.number, star: t.star };
+    if (p.team === 'home' && p.kind === 'player' && p.number !== undefined && roster.has(p.number)) return { ...p, number: undefined };
+    return p;
   });
   return {
     ...play,
@@ -149,23 +210,51 @@ export function personalize(play: Play, lu: { team: TeamRoster; att?: Line; def?
   };
 }
 
-const VOWEL = /^[aeiouyhàâéèêëîïôöùûüAEIOUYHÀÂÉÈÊËÎÏÔÖÙÛÜ]/;
+/** Voyelle pour l'élision (« d’Antoine », « qu’Emanuel ») ; Y devant une voyelle ne s'élide pas (« de Yannick »). */
+const VOWEL = /^(?:[aeiouàâäéèêëîïôöùûüœæ]|h|y(?![aeiouàâäéèêëîïôöùûü]))/i;
+const de = (n: string) => (VOWEL.test(n) ? `d’${n}` : `de ${n}`);
+const capFirst = (s: string) => s[0].toUpperCase() + s.slice(1);
+const isCap = (s: string) => s[0] !== s[0].toLowerCase();
+const PRE = String.raw`(^|[\s(«“"'’])`;
+/** Numéro entier, pas un décompte (« 4 contre 3 »), suivi d'un séparateur (pas de « - » : 9-1 est un score). */
+const numRe = (nums: number[]) =>
+  String.raw`(${[...nums].sort((a, b) => b - a).join('|')})(?![\d,.]\d)(?!\s*contre\s+\d)(?=$|[\s)»”"'’.,;:!?…])`;
 
-/** « Le 9 passe au 17 » → « Antoine passe à Emanuel ». Les numéros de l'adversaire ne bougent pas. */
-export function personalizeText(text: string, names: Map<number, string>): string {
+/**
+ * « Le 9 passe au 17 » → « Antoine passe à Emanuel ». Seuls les numéros précédés d'un article
+ * (le, du, au, notre, #) sont remplacés : jamais un nombre nu (« 4 contre 3 », « 9-1 »).
+ * Les numéros de l'adversaire ne changent jamais ; ceux de `theirs` (un de nos joueurs porte
+ * le même) deviennent « leur 10 » pour lever l'ambiguïté.
+ */
+export function personalizeText(text: string, names: Map<number, string>, theirs: Set<number> = new Set()): string {
+  if (theirs.size) {
+    // « le 10 de l’adversaire » est déjà clair : on n'y touche pas.
+    const re = new RegExp(String.raw`${PRE}(le|du|au)\s+${numRe([...theirs])}(?!\s+de\s+l[’']adversaire)`, 'gi');
+    text = text.replace(re, (_m, pre: string, art: string, num: string) => {
+      const a = art.toLowerCase();
+      const out = a === 'du' ? `de leur ${num}` : a === 'au' ? `à leur ${num}` : `leur ${num}`;
+      return pre + (isCap(art) ? capFirst(out) : out);
+    });
+  }
   if (!names.size) return text;
-  const nums = [...names.keys()].sort((a, b) => b - a).join('|');
-  // article (le, la, du, au, notre, #) + numéro, ou numéro seul entre espaces/ponctuation
-  const re = new RegExp(`(^|[\\s(«“"'’-])(?:(Le|le|Du|du|Au|au|Notre|notre|Son|son|leur|Leur)\\s+|#)?(${nums})(?![\\d,.]\\d)(?=$|[\\s)»”"'’.,;:!?…-])`, 'g');
-  return text.replace(re, (_m, pre: string, art: string | undefined, num: string) => {
+  const NUM = numRe([...names.keys()]);
+  // « les 9 et 17 » → « Antoine et Emanuel » ; « aux » → « à A et à B » ; « des » → « d’A et de B »
+  text = text.replace(new RegExp(String.raw`${PRE}(les|aux|des)\s+${NUM}\s+(et|ou)\s+${NUM}`, 'gi'), (_m, pre: string, art: string, a: string, conj: string, b: string) => {
+    const x = names.get(+a)!;
+    const y = names.get(+b)!;
+    const l = art.toLowerCase();
+    const out = l === 'aux' ? `à ${x} ${conj} à ${y}` : l === 'des' ? `${de(x)} ${conj} ${de(y)}` : `${x} ${conj} ${y}`;
+    return pre + (isCap(art) ? capFirst(out) : out);
+  });
+  // [que] + (le|du|au|notre|#) + numéro. Jamais de numéro nu, ni « leur 9 » (adversaire).
+  const re = new RegExp(String.raw`${PRE}(?:((?:lors|puis)?qu)e\s+)?(?:(le|du|au|notre)\s+|#)${NUM}`, 'gi');
+  return text.replace(re, (_m, pre: string, qu: string | undefined, art: string | undefined, num: string) => {
     const name = names.get(Number(num))!;
-    const a = art ?? '';
-    const cap = a && a[0] === a[0].toUpperCase();
-    let out: string;
-    if (/^(du)$/i.test(a)) out = VOWEL.test(name) ? `d’${name}` : `de ${name}`;
-    else if (/^(au)$/i.test(a)) out = `à ${name}`;
-    else out = name;
-    if (cap) out = out[0].toUpperCase() + out.slice(1);
+    const a = (art ?? '').toLowerCase();
+    let out = a === 'du' ? de(name) : a === 'au' ? `à ${name}` : name;
+    if (qu) out = /^[dà]/.test(out) || !VOWEL.test(out) ? `${qu}e ${out}` : `${qu}’${out}`;
+    const first = qu ?? art;
+    if (first && isCap(first)) out = capFirst(out);
     return pre + out;
   });
 }

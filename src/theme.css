@@ -787,29 +787,6 @@ html[data-theme='light'] .icon-btn.active {
   line-height: 1.15;
 }
 
-/* Revenir à la surface entière après un zoom */
-.editor.fullscreen .board {
-  --zoom-top-extra: var(--safe-top);
-}
-.zoom-reset {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 7;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 12px;
-  font-size: 13px;
-  font-weight: 800;
-  color: #fff;
-  background: rgba(8, 12, 24, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  backdrop-filter: blur(6px);
-  animation: fade 0.2s ease;
-}
 
 /* Téléphone couché : la barre du haut devient une colonne sur le côté (à l'opposé des outils),
    la hauteur de l'écran est gardée pour la surface. */

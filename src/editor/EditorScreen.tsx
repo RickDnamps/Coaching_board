@@ -26,6 +26,7 @@ import {
   Undo2,
   Users,
   X,
+  ZoomOut,
 } from 'lucide-react';
 import { Board } from '../board/Board';
 import { Clock } from '../state/clock';
@@ -337,7 +338,13 @@ export function EditorScreen() {
   useEffect(() => swallowed.current.clear(), [editing]);
   // Surface zoomée : un glissement à un doigt la déplace au lieu de changer de jeu.
   const zoomedRef = useRef(false);
-  const onZoomChange = useCallback((z: boolean) => void (zoomedRef.current = z), []);
+  const [zoomed, setZoomed] = useState(false);
+  const [zoomResetKey, setZoomResetKey] = useState(0);
+  const onZoomChange = useCallback((z: boolean) => {
+    zoomedRef.current = z;
+    setZoomed(z);
+  }, []);
+  const unzoom = () => setZoomResetKey((n) => n + 1);
   // Image / vidéo partagée : surface entière, sans zoom ni bandes réservées.
   const [exportFrame, setExportFrame] = useState(false);
   // Bandes réservées (barre du haut, barre du bas) mesurées pour de vrai : la surface est cadrée entre les deux.
@@ -703,6 +710,7 @@ export function EditorScreen() {
           insets={exportFrame || busy ? undefined : overlay ? FS_INSETS : edInsets}
           exportMode={exportFrame || busy}
           onZoomChange={onZoomChange}
+          zoomResetKey={zoomResetKey}
           onRequestText={onRequestText}
           onStage={(s) => (stageRef.current = s)}
           onLiveTap={backToEdit}
@@ -733,6 +741,11 @@ export function EditorScreen() {
             <button className="fs-speed" onClick={() => setSettings({ speed: speed === 1 ? 0.5 : speed === 0.5 ? 1.5 : 1 })} aria-label="Vitesse">
               {speed === 1 ? '1×' : speed === 0.5 ? '½×' : '1,5×'}
             </button>
+            {zoomed && (
+              <button className="icon-btn" onClick={unzoom} aria-label="Surface entière (enlever le zoom)" title="Surface entière">
+                <ZoomOut size={22} />
+              </button>
+            )}
             {full ? (
               <button className="icon-btn" onClick={() => setFull(false)} aria-label="Quitter le plein écran">
                 <Minimize2 size={21} />
@@ -769,6 +782,11 @@ export function EditorScreen() {
                 </span>
                 <ChevronDown size={16} className="chev" />
               </button>
+              {zoomed && (
+                <button className="g-btn" onClick={unzoom} aria-label="Surface entière (enlever le zoom)" title="Surface entière">
+                  <ZoomOut size={21} />
+                </button>
+              )}
               <button className="g-btn" onClick={ed.undo} disabled={!canUndo} aria-label="Annuler">
                 <Undo2 size={21} />
               </button>

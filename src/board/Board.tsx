@@ -16,7 +16,6 @@ import type { Clock } from '../state/clock';
 import { uid } from '../model/factory';
 import { toast } from '../state/toast';
 import { haptic } from '../platform';
-import { Shrink } from 'lucide-react';
 
 export interface BoardProps {
   play: Play;
@@ -48,6 +47,8 @@ export interface BoardProps {
   exportMode?: boolean;
   /** Prévient quand la surface est zoomée (le glissement vers le jeu suivant est alors coupé). */
   onZoomChange?: (zoomed: boolean) => void;
+  /** Change de valeur : retour à la surface entière (bouton dans la barre de l'écran). */
+  zoomResetKey?: number;
 }
 
 interface View {
@@ -178,6 +179,7 @@ export function Board(props: BoardProps) {
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ d0: number; m0: { x: number; y: number }; z0: number; x0: number; y0: number } | null>(null);
   const liveZoom = useRef<{ z: number; x: number; y: number } | null>(null);
+  const lastTap = useRef(0);
   const clampZoom = useCallback(
     (z: number, x: number, y: number) => {
       const zz = Math.max(1, Math.min(4, z));
@@ -200,6 +202,10 @@ export function Board(props: BoardProps) {
   const exporting = !!props.exportMode;
   const zoomNow = exporting ? IDENTITY : zoom;
   const zoomed = zoomNow.z > 1.01;
+  const zoomResetKey = props.zoomResetKey ?? 0;
+  useEffect(() => {
+    if (zoomResetKey) resetZoom();
+  }, [zoomResetKey, resetZoom]);
   const onZoomChange = props.onZoomChange;
   useEffect(() => onZoomChange?.(zoomed), [zoomed, onZoomChange]);
   const vz: View = useMemo(
@@ -594,6 +600,14 @@ export function Board(props: BoardProps) {
     if (!editable) {
       // Surface zoomée (mode regarder) : un doigt la déplace.
       if (zoomed && e.isPrimary) {
+        // Deux touchers rapides : retour à la surface entière.
+        const now = performance.now();
+        if (now - lastTap.current < 320) {
+          lastTap.current = 0;
+          resetZoom();
+          return;
+        }
+        lastTap.current = now;
         pointerId.current = e.pointerId;
         gesture.current = { kind: 'pan', start: localPt(e), x0: zoom.x, y0: zoom.y, z: zoom.z };
       }
@@ -1146,17 +1160,6 @@ export function Board(props: BoardProps) {
             </Group>
           </Layer>
         </Stage>
-      )}
-      {zoomed && (
-        <button
-          className="zoom-reset"
-          style={{ top: `calc(${insetTop + 6}px + var(--zoom-top-extra, 0px))` }}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={resetZoom}
-          aria-label="Revenir à la surface entière"
-        >
-          <Shrink size={16} /> Vue entière
-        </button>
       )}
     </div>
   );

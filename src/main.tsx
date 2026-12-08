@@ -5,6 +5,8 @@ import '@fontsource/bebas-neue';
 import './styles.css';
 import { App } from './App';
 import { isNative } from './platform';
+import { restoreIfEmpty } from './state/autobackup';
+import { toast } from './state/toast';
 
 async function setupNative() {
   if (!isNative) return;
@@ -15,7 +17,10 @@ async function setupNative() {
 }
 
 // Les polices doivent être chargées avant de dessiner la surface (canvas).
-document.fonts?.ready.finally(() => {
+// Au démarrage : récupère la copie de secours si la base a été effacée (APK seulement).
+Promise.all([document.fonts?.ready, restoreIfEmpty()]).then(([, restored]) => {
+  if (restored) setTimeout(() => toast('Tes jeux et ton équipe ont été récupérés depuis la copie de secours', 'success'), 800);
+}).finally(() => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />

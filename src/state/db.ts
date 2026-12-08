@@ -6,7 +6,8 @@ class BoardDB extends Dexie {
   plays!: Table<Play, string>;
   teams!: Table<TeamRoster, string>;
   constructor() {
-    super('coaching-board');
+    // « strict » : chaque enregistrement est écrit sur le disque tout de suite (pas de perte si l'app est tuée).
+    super('coaching-board', { chromeTransactionDurability: 'strict' });
     this.version(1).stores({ plays: 'id, updatedAt, category, format' });
     this.version(2).stores({ plays: 'id, updatedAt, category, format', teams: 'id, updatedAt' });
   }

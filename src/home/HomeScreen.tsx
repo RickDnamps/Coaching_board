@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Settings2, Sparkles, Users } from 'lucide-react';
 import { LIBRARY } from '../library';
 import { CATEGORY_EMOJI, CATEGORY_LABEL } from '../library/meta';
@@ -15,14 +15,30 @@ import { Clock } from '../state/clock';
 import { compileVariant } from '../model/timeline';
 import { SettingsSheet } from './SettingsSheet';
 import { Logo } from '../ui/Logo';
+import { useHomeFilters } from '../state/homeFilters';
 import { activeLineup, personalize, useLineup, withMyPlayers } from '../team/lineup';
 import { LineupChip, LineupSheet } from '../team/LineupSheet';
 
 export function HomeScreen({ initialTab }: { initialTab?: 'library' | 'mine' }) {
-  const [tab, setTab] = useState<'library' | 'mine'>(initialTab ?? 'library');
+  const filters = useHomeFilters();
+  const tab = filters.tab;
+  const setTab = (t: 'library' | 'mine') => filters.set({ tab: t, scroll: 0 });
+  useEffect(() => {
+    if (initialTab) useHomeFilters.getState().set({ tab: initialTab });
+  }, [initialTab]);
   const [mine, setMine] = useState<Play[] | null>(null);
-  const [format, setFormat] = useState<Format | 'all'>('all');
-  const [cat, setCat] = useState<Category | 'all'>('all');
+  const format = filters.format;
+  const cat = filters.cat;
+  const setFormat = (f: Format | 'all') => filters.set({ format: f });
+  const setCat = (c: Category | 'all') => filters.set({ cat: c });
+  // Revenir à la même place dans la liste après avoir ouvert un jeu.
+  const scroller = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    el.scrollTop = useHomeFilters.getState().scroll;
+    return () => useHomeFilters.getState().set({ scroll: el.scrollTop });
+  }, []);
   const [newOpen, setNewOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const go = useNav((s) => s.go);
@@ -52,7 +68,7 @@ export function HomeScreen({ initialTab }: { initialTab?: 'library' | 'mine' }) 
   const cats = useMemo(() => Array.from(new Set(LIBRARY.map((p) => p.category))), []);
 
   return (
-    <div className="home screen-enter">
+    <div className="home screen-enter" ref={scroller}>
       <header className="home-head">
         <Logo size={52} />
         <div className="brand" style={{ flex: 1, minWidth: 0 }}>

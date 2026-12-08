@@ -84,7 +84,12 @@ export function Board(props: BoardProps) {
 
   // --- Cadrage -------------------------------------------------------------
   const view: View = useMemo(() => {
-    const rotated = forceRotated ?? size.h > size.w * 1.05;
+    // Sens de la surface : celui qui la rend la plus grande à l'écran (horizontal à égalité).
+    const bw = (viewMode === 'full' ? L : L / 2 + 10 + MARGIN) + MARGIN;
+    const bh = W + 2 * MARGIN;
+    const kFlat = Math.min(size.w / bw, size.h / bh);
+    const kTall = Math.min(size.w / bh, size.h / bw);
+    const rotated = forceRotated ?? kTall > kFlat * 1.08;
     let x0 = -MARGIN;
     let x1 = L + MARGIN;
     if (viewMode === 'left') x1 = L / 2 + 10;

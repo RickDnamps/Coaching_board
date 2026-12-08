@@ -5,7 +5,11 @@ import {
   Circle as CircleIcon,
   Columns2,
   Copy,
+  ChevronLeft,
+  ChevronRight,
   Hand,
+  Maximize2,
+  Minimize2,
   MoreVertical,
   Pause,
   Pencil,
@@ -34,6 +38,7 @@ import { deletePlay } from '../state/db';
 import { toast } from '../state/toast';
 import { shareBlob } from '../share';
 import { exportVideo } from './video';
+import { isNative } from '../platform';
 import { CATEGORY_LABEL } from '../library/meta';
 import { clonePlay } from '../model/factory';
 import { savePlay } from '../state/db';
@@ -230,6 +235,45 @@ export function EditorScreen() {
     ed.setStep(s);
   };
 
+  // --- Modes d'affichage -------------------------------------------------------
+  // Regarder (jeux de la bibliothèque) : pas d'outils de dessin, plus de place pour la surface.
+  const [editMode, setEditMode] = useState(play.source === 'user');
+  useEffect(() => {
+    if (play.source === 'user') setEditMode(true);
+  }, [play.source]);
+  // Plein écran : seulement la surface, la légende et une petite barre flottante.
+  const [full, setFull] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  // Barre flottante du plein écran : se cache pendant la lecture, revient au toucher.
+  const [ctrlOn, setCtrlOn] = useState(true);
+  useEffect(() => {
+    if (!full || !playing || !ctrlOn) return;
+    const t = setTimeout(() => setCtrlOn(false), 2500);
+    return () => clearTimeout(t);
+  }, [full, playing, ctrlOn]);
+  useEffect(() => {
+    if (!playing) setCtrlOn(true);
+  }, [playing]);
+  useEffect(() => {
+    if (!full) return;
+    if (isNative) import('@capacitor/status-bar').then(({ StatusBar }) => StatusBar.hide().catch(() => undefined));
+    const unregister = pushBack(() => setFull(false));
+    return () => {
+      unregister();
+      if (isNative) import('@capacitor/status-bar').then(({ StatusBar }) => StatusBar.show().catch(() => undefined));
+    };
+  }, [full]);
+  /** Plein écran : aller au début d'une étape (sans quitter la lecture). */
+  const seekStep = (i: number) => {
+    const n = variant.steps.length;
+    const target = Math.max(-1, Math.min(n - 1, i));
+    clock.pause();
+    setPlaying(false);
+    setLive(true);
+    clock.seek(target < 0 ? 0 : stepStartTime(cv, target) + 0.001);
+  };
+  const shownStep = live ? liveStep : step;
+
   const deleteSelection = () => {
     const sel = useEditor.getState().selection;
     if (!sel) return;
@@ -330,7 +374,7 @@ export function EditorScreen() {
   const busy = videoBusy !== null;
 
   return (
-    <div className="editor screen-enter">
+    <div className={'editor screen-enter' + (editMode ? '' : ' view-mode') + (full ? ' fullscreen' : '')}>
       {/* Barre du haut */}
       <div className="ed-top" inert={busy}>
         <button className="icon-btn" onClick={back} aria-label="Retour">
@@ -388,6 +432,11 @@ export function EditorScreen() {
             <Columns2 size={22} />
           </button>
         )}
+        {!editMode && (
+          <button className="btn small edit-btn" onClick={() => setEditMode(true)} aria-label="Modifier">
+            <Pencil size={16} /> <span className="hide-phone">Modifier</span>
+          </button>
+        )}
         <button className="icon-btn" onClick={() => setSheet('share')} aria-label="Partager">
           <Share2 size={22} />
         </button>
@@ -395,7 +444,7 @@ export function EditorScreen() {
           <MoreVertical size={22} />
         </button>
         {variant.note && (
-          <div className={'vnote ' + variant.verdict}>
+          <div className={'vnote ' + variant.verdict + (noteOpen ? '' : ' collapsed')} onClick={() => setNoteOpen((o) => !o)} role="button">
             <strong>{variant.verdict === 'bad' ? '✗ Pourquoi c’est pas bon :' : '✓ La clé :'}</strong> {variant.note}
           </div>
         )}
@@ -440,23 +489,45 @@ export function EditorScreen() {
       </div>
 
       {/* Surface */}
-      <div className="ed-board">
+      <div className="ed-board" onPointerDown={() => full && setCtrlOn(true)}>
         <Board
           play={play}
           variant={variant}
           cv={cv}
           step={step}
-          editable
+          editable={editMode}
           clock={clock}
           live={live}
           onRequestText={onRequestText}
           onStage={(s) => (stageRef.current = s)}
           onLiveTap={backToEdit}
         />
-        {!live && !selection && hintOn && (
+        {editMode && !full && !live && !selection && hintOn && (
           <div className="hint">{step < 0 ? 'Départ : place les joueurs, glisse la balle sur un joueur, puis « + Étape »' : HINTS[tool]}</div>
         )}
-        {live && !playing && !busy && hintOn && <div className="hint">Touche la surface ou une étape pour modifier</div>}
+        {editMode && !full && live && !playing && !busy && hintOn && <div className="hint">Touche la surface ou une étape pour modifier</div>}
+        {!full && (
+          <button className="fs-open" onClick={() => setFull(true)} aria-label="Plein écran" title="Plein écran">
+            <Maximize2 size={20} />
+          </button>
+        )}
+        {full && (
+          <div className={'fs-controls' + (ctrlOn ? '' : ' hidden')} onPointerDown={(e) => e.stopPropagation()}>
+            <button className="icon-btn" onClick={() => seekStep((shownStep < 0 ? 0 : shownStep) - 1)} aria-label="Étape précédente">
+              <ChevronLeft size={26} />
+            </button>
+            <button className="play-btn" onClick={togglePlay} aria-label={playing ? 'Pause' : 'Lecture'}>
+              {playing ? <Pause size={24} fill="currentColor" /> : <PlayIcon size={24} fill="currentColor" style={{ marginLeft: 3 }} />}
+            </button>
+            <button className="icon-btn" onClick={() => seekStep(shownStep + 1)} aria-label="Étape suivante">
+              <ChevronRight size={26} />
+            </button>
+            <span className="fs-step">{shownStep < 0 ? 'Départ' : `${shownStep + 1}/${variant.steps.length}`}</span>
+            <button className="icon-btn" onClick={() => setFull(false)} aria-label="Quitter le plein écran">
+              <Minimize2 size={21} />
+            </button>
+          </div>
+        )}
         {videoBusy !== null && (
           <div className="hint">
             Création de la vidéo… {Math.round(videoBusy * 100)} %
@@ -512,9 +583,9 @@ export function EditorScreen() {
 
       {/* Légende : bande à elle, juste sous la surface */}
       <div className="ed-caption">
-        {live ? (
+        {live || !editMode ? (
           <div className="caption-live" key={'live-' + liveStep}>
-            {liveCaption ?? ''}
+            {(live ? liveCaption : caption) || ''}
           </div>
         ) : (
           <textarea

@@ -1411,3 +1411,122 @@ textarea.text-input {
 .ed-top .vnote.good strong {
   color: #6ff0b6;
 }
+
+/* ---------- Mode « regarder » (jeux de la bibliothèque) ---------- */
+.view-mode .ed-tools,
+.view-mode .step-chip.add,
+.view-mode .step-chip.mini[aria-label="Supprimer l'étape"],
+.view-mode .vtab.add-bad {
+  display: none;
+}
+.view-mode .ed-board {
+  margin-left: 10px;
+}
+.edit-btn {
+  flex: none;
+}
+
+/* « La clé » / « Pourquoi c'est pas bon » : une ligne, on touche pour lire tout */
+.ed-top .vnote {
+  cursor: pointer;
+}
+.ed-top .vnote.collapsed {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+/* ---------- Plein écran : la surface prend tout ---------- */
+.editor.fullscreen {
+  grid-template-columns: 1fr !important;
+  grid-template-rows: 1fr auto !important;
+  grid-template-areas:
+    'board'
+    'caption' !important;
+}
+.editor.fullscreen .ed-top,
+.editor.fullscreen .ed-tools,
+.editor.fullscreen .ed-bottom {
+  display: none;
+}
+.editor.fullscreen .ed-board {
+  margin: 0;
+}
+.editor.fullscreen .ed-caption {
+  padding: 4px 8px calc(var(--safe-bottom) + 8px);
+}
+.fs-controls {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 22px;
+  background: rgba(8, 12, 24, 0.78);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--line2);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+.fs-controls .play-btn {
+  width: 50px;
+  height: 50px;
+  border-radius: 16px;
+}
+.fs-step {
+  min-width: 52px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 14px;
+  color: #cfd7e6;
+}
+
+/* Bouton plein écran : dans le coin de la surface, comme un lecteur vidéo */
+.fs-open {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 4;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 12, 24, 0.6);
+  border: 1px solid var(--line2);
+  color: #fff;
+  backdrop-filter: blur(6px);
+}
+@media (orientation: portrait), (max-width: 640px) {
+  .ed-top {
+    column-gap: 2px;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .ed-top .ed-title {
+    flex: 1 1 90px;
+    min-width: 90px;
+  }
+  .ed-top .icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .ed-top .edit-btn {
+    min-height: 40px;
+    padding: 0 10px;
+  }
+}
+
+.fs-controls {
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+.fs-controls.hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 12px);
+}

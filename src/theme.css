@@ -255,3 +255,53 @@ html[data-theme='light'] .icon-btn.active {
 .editor.fullscreen .fs-open {
   display: none;
 }
+
+/* ---------- Mode « regarder » : la barre et la légende sont SUR la surface ---------- */
+.editor.overlay-mode .ed-caption,
+.editor.overlay-mode .ed-bottom {
+  display: none;
+}
+.editor.overlay-mode:not(.fullscreen) {
+  grid-template-rows: auto 1fr !important;
+  grid-template-areas:
+    'top top'
+    'tools board' !important;
+}
+@media (orientation: portrait), (max-width: 640px) {
+  .editor.overlay-mode:not(.fullscreen) {
+    grid-template-columns: 1fr !important;
+    grid-template-areas:
+      'top'
+      'board' !important;
+  }
+}
+.editor.overlay-mode .ed-board {
+  margin: 0 !important;
+}
+.editor.overlay-mode .fs-controls {
+  top: 10px;
+  bottom: auto;
+}
+.editor.fullscreen .fs-controls {
+  top: calc(var(--safe-top) + 12px);
+}
+.editor.overlay-mode .fs-caption {
+  bottom: calc(var(--safe-bottom) + 10px);
+}
+/* Sans toucher l'écran : presque transparente, toujours utilisable. */
+.fs-controls {
+  transition: opacity 0.4s ease;
+}
+.fs-controls.idle {
+  opacity: 0.28;
+}
+.fs-speed {
+  min-width: 44px;
+  height: 36px;
+  border-radius: 12px;
+  font-weight: 900;
+  font-size: 14px;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.14);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}

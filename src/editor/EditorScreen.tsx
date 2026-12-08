@@ -128,6 +128,15 @@ export function EditorScreen() {
   // Lecture : suivi de l'étape en cours, barre de progression.
   useEffect(() => {
     const unsub = clock.subscribe((t) => {
+      if (stopAt.current !== null && t >= stopAt.current) {
+        const at = stopAt.current;
+        stopAt.current = null;
+        clock.pause();
+        setPlaying(false);
+        // seek() rappelle cet abonnement avec le bon temps : on s'arrête ici.
+        clock.seek(at);
+        return;
+      }
       const frac = cv.total > 0 ? t / cv.total : 0;
       if (scrubBar.current) scrubBar.current.style.transform = `scaleX(${frac})`;
       let idx = -1;
@@ -250,16 +259,20 @@ export function EditorScreen() {
   // Plein écran : seulement la surface, la légende et une petite barre flottante.
   const [full, setFull] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
-  // Barre flottante du plein écran : se cache pendant la lecture, revient au toucher.
+  // Barre posée sur la surface (plein écran et mode « regarder ») : devient presque transparente
+  // après 3 s sans toucher l'écran, et réapparaît dès qu'on touche.
+  const overlay = full || !editMode;
   const [ctrlOn, setCtrlOn] = useState(true);
+  const [touchTick, setTouchTick] = useState(0);
+  const wake = () => {
+    setCtrlOn(true);
+    setTouchTick((n) => n + 1);
+  };
   useEffect(() => {
-    if (!full || !playing || !ctrlOn) return;
-    const t = setTimeout(() => setCtrlOn(false), 2500);
+    if (!overlay) return;
+    const t = setTimeout(() => setCtrlOn(false), 3000);
     return () => clearTimeout(t);
-  }, [full, playing, ctrlOn]);
-  useEffect(() => {
-    if (!playing) setCtrlOn(true);
-  }, [playing]);
+  }, [overlay, touchTick, playing]);
   useEffect(() => {
     if (!full) return;
     if (isNative) import('@capacitor/status-bar').then(({ StatusBar }) => StatusBar.hide().catch(() => undefined));
@@ -273,10 +286,33 @@ export function EditorScreen() {
   const seekStep = (i: number) => {
     const n = variant.steps.length;
     const target = Math.max(-1, Math.min(n - 1, i));
+    stopAt.current = null;
     clock.pause();
     setPlaying(false);
     setLive(true);
     clock.seek(target < 0 ? 0 : stepStartTime(cv, target) + 0.001);
+  };
+  /** Joue une étape et s'arrête à la fin (bouton « étape suivante »). */
+  const stopAt = useRef<number | null>(null);
+  const nowT = () => (live ? clock.t : step < 0 ? 0 : stepStartTime(cv, step));
+  const nextStep = () => {
+    const t = nowT();
+    const k = cv.steps.findIndex((s) => t < s.start + s.duration - 0.02);
+    if (k < 0) return;
+    const s = cv.steps[k];
+    stopAt.current = s.start + s.duration - 0.001;
+    setLive(true);
+    setPlaying(true);
+    clock.play(Math.max(t, s.start));
+  };
+  const prevStep = () => {
+    const t = nowT();
+    let k = -1;
+    cv.steps.forEach((s, i) => {
+      if (t >= s.start + 0.3) k = i;
+    });
+    // Au début d'une étape : on recule d'une étape de plus.
+    seekStep(k < 0 ? -1 : t - cv.steps[k].start < 0.35 ? k - 1 : k);
   };
   const shownStep = live ? liveStep : step;
 
@@ -380,7 +416,10 @@ export function EditorScreen() {
   const busy = videoBusy !== null;
 
   return (
-    <div className={'editor screen-enter' + (editMode ? '' : ' view-mode') + (full ? ' fullscreen' : '')}>
+    <div
+      className={'editor screen-enter' + (editMode ? '' : ' view-mode') + (full ? ' fullscreen' : '') + (overlay ? ' overlay-mode' : '')}
+      onPointerDownCapture={() => overlay && wake()}
+    >
       {/* Barre du haut */}
       <div className="ed-top" inert={busy}>
         <button className="icon-btn" onClick={back} aria-label="Retour">
@@ -495,7 +534,7 @@ export function EditorScreen() {
       </div>
 
       {/* Surface */}
-      <div className="ed-board" onPointerDown={() => full && setCtrlOn(true)}>
+      <div className="ed-board">
         <Board
           play={play}
           variant={variant}
@@ -505,7 +544,7 @@ export function EditorScreen() {
           clock={clock}
           live={live}
           frame={!editMode || full ? actionFrame : undefined}
-          insets={full ? FS_INSETS : undefined}
+          insets={overlay ? FS_INSETS : undefined}
           onRequestText={onRequestText}
           onStage={(s) => (stageRef.current = s)}
           onLiveTap={backToEdit}
@@ -514,29 +553,38 @@ export function EditorScreen() {
           <div className="hint">{step < 0 ? 'Départ : place les joueurs, glisse la balle sur un joueur, puis « + Étape »' : HINTS[tool]}</div>
         )}
         {editMode && !full && live && !playing && !busy && hintOn && <div className="hint">Touche la surface ou une étape pour modifier</div>}
-        {!full && (
+        {!overlay && (
           <button className="fs-open" onClick={() => setFull(true)} aria-label="Plein écran" title="Plein écran">
             <Maximize2 size={20} />
           </button>
         )}
-        {full && (
-          <div className={'fs-controls' + (ctrlOn ? '' : ' hidden')} onPointerDown={(e) => e.stopPropagation()}>
-            <button className="icon-btn" onClick={() => seekStep((shownStep < 0 ? 0 : shownStep) - 1)} aria-label="Étape précédente">
+        {overlay && (
+          <div className={'fs-controls' + (ctrlOn ? '' : ' idle')}>
+            <button className="icon-btn" onClick={prevStep} aria-label="Étape précédente">
               <ChevronLeft size={26} />
             </button>
             <button className="play-btn" onClick={togglePlay} aria-label={playing ? 'Pause' : 'Lecture'}>
               {playing ? <Pause size={24} fill="currentColor" /> : <PlayIcon size={24} fill="currentColor" style={{ marginLeft: 3 }} />}
             </button>
-            <button className="icon-btn" onClick={() => seekStep(shownStep + 1)} aria-label="Étape suivante">
+            <button className="icon-btn" onClick={nextStep} aria-label="Étape suivante">
               <ChevronRight size={26} />
             </button>
             <span className="fs-step">{shownStep < 0 ? 'Départ' : `${shownStep + 1}/${variant.steps.length}`}</span>
-            <button className="icon-btn" onClick={() => setFull(false)} aria-label="Quitter le plein écran">
-              <Minimize2 size={21} />
+            <button className="fs-speed" onClick={() => setSettings({ speed: speed === 1 ? 0.5 : speed === 0.5 ? 1.5 : 1 })} aria-label="Vitesse">
+              {speed === 1 ? '1×' : speed === 0.5 ? '½×' : '1,5×'}
             </button>
+            {full ? (
+              <button className="icon-btn" onClick={() => setFull(false)} aria-label="Quitter le plein écran">
+                <Minimize2 size={21} />
+              </button>
+            ) : (
+              <button className="icon-btn" onClick={() => setFull(true)} aria-label="Plein écran">
+                <Maximize2 size={21} />
+              </button>
+            )}
           </div>
         )}
-        {full && (
+        {overlay && (
           // Légende posée sur la surface, dans la bande du bas réservée (jamais sur l'action).
           <div className="fs-caption" key={'fs-' + shownStep}>
             {(live ? liveCaption : caption) || ''}

@@ -165,7 +165,34 @@ export function assignLineup(play: Play, lu: Lineup): Map<string, TeamPlayer> {
   for (const p of skaters) if (!assign.has(p.id)) put(p, take(posOf(p) === 'D' ? qF : qD));
   // 3) en dernier, les trous : les autres présents (autres lignes du même type d'abord)
   for (const p of skaters) if (!assign.has(p.id)) put(p, spare(posOf(p)).find((id) => !used.has(id)));
+  // 4) chacun de son côté : « joue à gauche » sur le jeton de gauche, « à droite » sur celui de droite.
+  const pos = play.variants[0]?.initial.positions ?? {};
+  for (const group of [skaters.filter((p) => p.role === 'D'), skaters.filter((p) => p.role !== 'D')]) placeBySide(group, assign, pos);
   return assign;
+}
+
+/**
+ * Réordonne les joueurs d'un groupe de jetons (attaquants ou défenseurs) selon leur côté.
+ * Notre équipe attaque vers la droite : la gauche du joueur est le haut de la surface (y petit).
+ */
+function placeBySide(tokens: Piece[], assign: Map<string, TeamPlayer>, pos: Record<string, { x: number; y: number }>) {
+  const placed = tokens.filter((t) => assign.has(t.id) && pos[t.id]);
+  if (placed.length < 2) return;
+  const players = placed.map((t) => assign.get(t.id)!);
+  if (!players.some((p) => p.side)) return;
+  const slots = [...placed].sort((a, b) => pos[a.id].y - pos[b.id].y); // de la gauche vers la droite
+  const left = players.filter((p) => p.side === 'G');
+  const right = players.filter((p) => p.side === 'D');
+  const both = players.filter((p) => !p.side);
+  const order: (TeamPlayer | undefined)[] = new Array(slots.length).fill(undefined);
+  left.forEach((p, i) => (order[i] = p));
+  right.forEach((p, i) => {
+    const k = slots.length - 1 - i;
+    if (!order[k]) order[k] = p;
+    else both.push(p);
+  });
+  for (let k = 0; k < order.length; k++) if (!order[k]) order[k] = both.shift();
+  slots.forEach((t, k) => assign.set(t.id, order[k]!));
 }
 
 /**
@@ -194,7 +221,7 @@ export function personalize(play: Play, lu: Lineup | null): Play {
   const roster = new Set(lu.team.players.map((p) => p.number).filter((n) => n !== undefined));
   const pieces = play.pieces.map((p) => {
     const t = assign.get(p.id);
-    if (t) return { ...p, name: displayName(t, lu.team), number: t.number, star: t.star };
+    if (t) return { ...p, name: displayName(t, lu.team), number: t.number, star: t.star, shoots: t.shoots };
     if (p.team === 'home' && p.kind === 'player' && p.number !== undefined && roster.has(p.number)) return { ...p, number: undefined };
     return p;
   });
@@ -272,7 +299,7 @@ export function withMyPlayers(play: Play, lu: Lineup | null): Play {
     ...play,
     pieces: play.pieces.map((p) => {
       const t = assign.get(p.id);
-      return t ? { ...p, name: displayName(t, lu.team), number: t.number, star: t.star } : p;
+      return t ? { ...p, name: displayName(t, lu.team), number: t.number, star: t.star, shoots: t.shoots } : p;
     }),
   };
 }

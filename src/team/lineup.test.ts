@@ -310,3 +310,39 @@ describe('la ligne choisie joue au complet', () => {
     expect(ids).not.toContain('wi');
   });
 });
+
+describe('chacun de son côté', () => {
+  it('Antoine (joue à droite) prend le jeton de droite, Bond (joue à gauche) celui de gauche', () => {
+    const team: TeamRoster = {
+      id: 't',
+      name: 'T',
+      format: '4c4',
+      players: [
+        { id: 'an', name: 'Antoine', number: 19, position: 'A', shoots: 'G', side: 'D' },
+        { id: 'bo', name: 'Bond', number: 91, position: 'A', shoots: 'D', side: 'G' },
+        { id: 'ma', name: 'Matteo', number: 28, position: 'D' },
+        { id: 'za', name: 'Zackary', number: 11, position: 'D' },
+      ],
+      present: ['an', 'bo', 'ma', 'za'],
+      lines: [
+        { id: 'att', kind: 'att', name: 'Duo 1', slots: ['an', 'bo'] },
+        { id: 'def', kind: 'def', name: 'Paire 1', slots: ['ma', 'za'] },
+      ],
+      updatedAt: 0,
+    };
+    for (const id of ['cycle-coin-4c4', 'ecran-retour-4c4', 'lancer-pointe-4c4']) {
+      const play = LIBRARY.find((p) => p.libraryId === id)!;
+      const a = assignLineup(play, { team, att: team.lines[0], def: team.lines[1] });
+      const y = (pid: string) => play.variants[0].initial.positions[pid].y;
+      const tokenOf = (playerId: string) => [...a.entries()].find(([, p]) => p.id === playerId)?.[0];
+      const an = tokenOf('an');
+      const bo = tokenOf('bo');
+      if (an && bo && play.pieces.find((p) => p.id === an)?.role !== 'D' && play.pieces.find((p) => p.id === bo)?.role !== 'D') {
+        expect(y(an), id).toBeGreaterThan(y(bo));
+      }
+    }
+    // Le jeton garde l'info du lancer pour dessiner le bâton
+    const out = personalize(LIBRARY.find((p) => p.libraryId === 'cycle-coin-4c4')!, { team, att: team.lines[0], def: team.lines[1] });
+    expect(out.pieces.find((p) => p.name === 'Antoine')?.shoots).toBe('G');
+  });
+});

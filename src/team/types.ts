@@ -9,6 +9,10 @@ export interface TeamPlayer {
   position: Position;
   /** « Mon joueur » */
   star?: boolean;
+  /** Lance de la gauche (G) ou de la droite (D). */
+  shoots?: 'G' | 'D';
+  /** Côté où il joue d'habitude (vu en attaquant vers le filet adverse). */
+  side?: 'G' | 'D';
   /** Identifiant d'origine (ex. Carte Dek) pour les mises à jour. */
   externalId?: string;
   /** Prénom corrigé à la main : l'actualisation depuis Carte Dek le garde. */

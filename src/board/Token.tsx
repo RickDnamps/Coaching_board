@@ -22,6 +22,11 @@ interface TokenProps {
   wedgeRef?: React.Ref<Konva.Group>;
 }
 
+/** Manche puis palette : vers l'avant, du côté du lancer (s = -1 gauche, +1 droite, y vers le bas). */
+function stickPoints(R: number, s: number) {
+  return [R * 0.7, s * R * 0.7, R * 1.75, s * R * 1.3, R * 2.15, s * R * 1.05];
+}
+
 export const Token = forwardRef<Konva.Group, TokenProps>(function Token(
   { piece, color, accent, R, textRotation, showName, ghost, selected, x, y, wedgeRef },
   ref,
@@ -64,6 +69,19 @@ export const Token = forwardRef<Konva.Group, TokenProps>(function Token(
       {/* orientation */}
       <Group ref={wedgeRef}>
         <Line points={[R * 1.05, -R * 0.42, R * 1.55, 0, R * 1.05, R * 0.42]} closed fill={ghost ? color : '#ffffff'} opacity={0.9} />
+        {/* Bâton du côté où il lance (gaucher : à sa gauche) — tourne avec le joueur. */}
+        {piece.shoots && !ghost && (
+          <Group>
+            <Line
+              points={stickPoints(R, piece.shoots === 'G' ? -1 : 1)}
+              stroke="rgba(255,255,255,0.85)"
+              strokeWidth={R * 0.34}
+              lineCap="round"
+              lineJoin="round"
+            />
+            <Line points={stickPoints(R, piece.shoots === 'G' ? -1 : 1)} stroke="#1f2937" strokeWidth={R * 0.17} lineCap="round" lineJoin="round" />
+          </Group>
+        )}
       </Group>
       <Circle
         radius={R}

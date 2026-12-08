@@ -28,6 +28,8 @@ export interface Piece {
   name?: string;
   /** « Mon joueur » : mis en évidence (étoile, halo). */
   star?: boolean;
+  /** Lance de la gauche (G) ou de la droite (D) : petit bâton dessiné sur le jeton. */
+  shoots?: 'G' | 'D';
 }
 
 /** Style d'un déplacement. « Avec la balle » est déduit automatiquement. */

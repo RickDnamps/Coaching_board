@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, CloudDownload, MoreVertical, Plus, RefreshCw, Sparkles, Star, Trash2, Tv, UserPlus, X } from 'lucide-react';
 import { useNav } from '../state/nav';
-import { askText, confirmBox, pushBack, Sheet } from '../ui/common';
+import { askText, confirmBox, pushBack, Sheet, Switch } from '../ui/common';
 import { deleteTeam, listTeams, saveTeam } from './teamDb';
 import type { Line, LineKind, Position, TeamPlayer, TeamRoster } from './types';
 import { ImportSheet } from './ImportSheet';
@@ -330,6 +330,8 @@ function PlayersTab({ team, patch }: { team: TeamRoster; patch: (fn: (t: TeamRos
   const togglePresent = (id: string) =>
     patch((t) => ({ ...t, present: t.present.includes(id) ? t.present.filter((x) => x !== id) : [...t.present, id] }));
   const unknown = team.players.filter((p) => p.position === '?').length;
+  const [editing, setEditing] = useState<string | null>(null);
+  const editingPlayer = team.players.find((p) => p.id === editing);
 
   return (
     <>
@@ -365,6 +367,7 @@ function PlayersTab({ team, patch }: { team: TeamRoster; patch: (fn: (t: TeamRos
         </p>
       )}
       {team.players.length === 0 && <div className="empty">Aucun joueur. Ajoute-les ou importe l’équipe depuis Carte Dek.</div>}
+      {editingPlayer && <PlayerSheet player={editingPlayer} onClose={() => setEditing(null)} onChange={(p) => setPlayer(editingPlayer.id, p)} />}
       <div className="roster">
         {sorted.map((p) => {
           const here = team.present.includes(p.id);
@@ -383,14 +386,13 @@ function PlayersTab({ team, patch }: { team: TeamRoster; patch: (fn: (t: TeamRos
               >
                 {p.number ?? '#'}
               </button>
-              <button
-                className="pname"
-                onClick={async () => {
-                  const n = await askText('Prénom', p.name);
-                  if (n) setPlayer(p.id, { name: n, nameManual: true });
-                }}
-              >
+              <button className="pname" onClick={() => setEditing(p.id)}>
                 {p.name}
+                {(p.shoots || p.side) && (
+                  <small className="phand">
+                    {[p.shoots && `lance ${p.shoots === 'G' ? 'gauche' : 'droite'}`, p.side && `joue à ${p.side === 'G' ? 'gauche' : 'droite'}`].filter(Boolean).join(' · ')}
+                  </small>
+                )}
               </button>
               <div className="pos">
                 {(['A', 'D', 'G'] as Position[]).map((pos) => (
@@ -691,6 +693,57 @@ function ColorsSheet({ team, onClose, onChange }: { team: TeamRoster; onClose: (
           }}
         >
           {colorsFrom === team.name ? 'Déjà sur les jetons ✓' : 'Utiliser pour les jetons'}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+// --- Fiche d'un joueur : prénom, numéro, position, gaucher/droitier, côté -------------------
+function PlayerSheet({ player, onClose, onChange }: { player: TeamPlayer; onClose: () => void; onChange: (p: Partial<TeamPlayer>) => void }) {
+  const opt = <T extends string>(label: string, value: T | undefined, choices: [T | undefined, string][], set: (v: T | undefined) => void) => (
+    <div className="field">
+      <span className="label">{label}</span>
+      <div className="seg">
+        {choices.map(([v, l]) => (
+          <button key={l} className={value === v ? 'on' : ''} onClick={() => set(v)}>
+            {l}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+  return (
+    <Sheet open onClose={onClose}>
+      <h3 className="display">{player.name}</h3>
+      <div className="row" style={{ gap: 10, marginBottom: 14 }}>
+        <div className="field" style={{ flex: 1, marginBottom: 0 }}>
+          <label>Prénom</label>
+          <input className="text-input" value={player.name} onChange={(e) => onChange({ name: e.target.value, nameManual: true })} />
+        </div>
+        <div className="field" style={{ width: 90, marginBottom: 0 }}>
+          <label>Numéro</label>
+          <input
+            className="text-input"
+            inputMode="numeric"
+            value={player.number ?? ''}
+            onChange={(e) => onChange({ number: parseJersey(e.target.value) })}
+          />
+        </div>
+      </div>
+      {opt<Position>('Position', player.position, [['A', 'Attaquant'], ['D', 'Défenseur'], ['G', 'Gardien'], ['?', 'À placer']], (v) => onChange({ position: v ?? '?' }))}
+      {opt<'G' | 'D'>('Lance de la…', player.shoots, [['G', 'Gauche'], ['D', 'Droite'], [undefined, 'Je ne sais pas']], (v) => onChange({ shoots: v }))}
+      {opt<'G' | 'D'>('Joue d’habitude à…', player.side, [['G', 'Gauche'], ['D', 'Droite'], [undefined, 'Les deux']], (v) => onChange({ side: v }))}
+      <p className="sub" style={{ marginTop: -6 }}>
+        Dans les jeux, il est placé de son côté, et un petit bâton montre de quel côté est sa palette.
+      </p>
+      <div className="toggle" style={{ marginBottom: 14 }}>
+        ★ Mon joueur (mis en évidence)
+        <Switch on={!!player.star} onChange={(v) => onChange({ star: v })} />
+      </div>
+      <div className="row end">
+        <button className="btn primary" onClick={onClose}>
+          Terminé
         </button>
       </div>
     </Sheet>

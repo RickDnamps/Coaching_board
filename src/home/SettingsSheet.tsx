@@ -41,6 +41,23 @@ export function SettingsSheet({ open, onClose, onRestored }: { open: boolean; on
         </div>
       </div>
       <div className="field">
+        <span className="label">Thème</span>
+        <div className="seg">
+          {(
+            [
+              ['auto', 'Automatique', 'comme le téléphone'],
+              ['sombre', 'Sombre', 'le soir, à l’intérieur'],
+              ['clair', 'Clair', 'dehors, au soleil'],
+            ] as const
+          ).map(([id, label, sub]) => (
+            <button key={id} className={s.theme === id ? 'on' : ''} onClick={() => s.set({ theme: id })}>
+              {label}
+              <small>{sub}</small>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="field">
         <span className="label">Style de surface</span>
         <div className="seg">
           <button className={s.rinkStyle === 'hbll' ? 'on' : ''} onClick={() => s.set({ rinkStyle: 'hbll' })}>

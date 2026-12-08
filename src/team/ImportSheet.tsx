@@ -181,7 +181,7 @@ export function ImportSheet({ open, onClose, existing, onDone }: Props) {
         <Wifi size={14} style={{ verticalAlign: -2 }} /> Internet requis pour l’import. Ensuite, tout reste sur l’appareil, même sans wifi à l’aréna.
       </p>
       {error && (
-        <div className="empty" style={{ marginBottom: 12, color: '#ffb3bd' }}>
+        <div className="empty" style={{ marginBottom: 12, color: 'var(--red)' }}>
           {error}
           <div style={{ marginTop: 10 }}>
             <button className="btn small" onClick={() => (existing?.source ? onClose() : step === 'league' ? run(async () => setLeagues(await carteDek.leagues())) : back())}>

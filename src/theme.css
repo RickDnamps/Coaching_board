@@ -1,0 +1,209 @@
+/* ---------- Thème clair ----------
+   Activé par <html data-theme="light"> (réglage « Thème » : automatique, sombre, clair).
+   La surface de jeu garde ses couleurs (style HBLL) dans les deux thèmes. */
+html[data-theme='light'] {
+  --bg: #eef2f7;
+  --bg2: #ffffff;
+  --panel: rgba(255, 255, 255, 0.94);
+  --panel-solid: #ffffff;
+  --line: rgba(15, 23, 42, 0.1);
+  --line2: rgba(15, 23, 42, 0.2);
+  --text: #0f172a;
+  --muted: #5b6478;
+  --red: #e11d48;
+  --green: #059669;
+  color-scheme: light;
+}
+html[data-theme='light'] body {
+  background:
+    radial-gradient(1200px 600px at 15% -10%, rgba(58, 160, 255, 0.16), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgba(255, 77, 99, 0.1), transparent 60%),
+    var(--bg);
+}
+html[data-theme='light'] .btn,
+html[data-theme='light'] .chip,
+html[data-theme='light'] .tabs,
+html[data-theme='light'] .vtab,
+html[data-theme='light'] .step-chip,
+html[data-theme='light'] .seg button,
+html[data-theme='light'] .pos button,
+html[data-theme='light'] .caption-input,
+html[data-theme='light'] .ed-title input:focus {
+  background: rgba(15, 23, 42, 0.05);
+}
+html[data-theme='light'] .btn {
+  border-color: rgba(15, 23, 42, 0.1);
+}
+html[data-theme='light'] .btn.primary,
+html[data-theme='light'] .play-btn {
+  background: linear-gradient(135deg, #ffd84a, #f5a800);
+}
+html[data-theme='light'] .btn.danger {
+  color: #be123c;
+  background: rgba(225, 29, 72, 0.08);
+}
+html[data-theme='light'] .chip.on,
+html[data-theme='light'] .tabs button.on,
+html[data-theme='light'] .pos button.on {
+  color: #ffffff;
+}
+html[data-theme='light'] .badge {
+  background: rgba(15, 23, 42, 0.06);
+  color: #334155;
+}
+html[data-theme='light'] .badge.good,
+html[data-theme='light'] .vtab.good.on {
+  color: #047857;
+}
+html[data-theme='light'] .badge.bad,
+html[data-theme='light'] .vtab.bad.on,
+html[data-theme='light'] .vtab.add-bad {
+  color: #be123c;
+}
+html[data-theme='light'] .badge.dek {
+  color: #0369a1;
+}
+html[data-theme='light'] .step-chip {
+  color: #334155;
+}
+html[data-theme='light'] .step-chip.on {
+  color: #0f172a;
+  background: rgba(255, 210, 63, 0.3);
+}
+html[data-theme='light'] .step-chip.add,
+html[data-theme='light'] .hero h2 em {
+  color: #c27803;
+}
+html[data-theme='light'] .scrub .track,
+html[data-theme='light'] .switch {
+  background: rgba(15, 23, 42, 0.14);
+}
+html[data-theme='light'] .switch.on {
+  background: var(--green);
+}
+html[data-theme='light'] .ed-caption .caption-live,
+html[data-theme='light'] .caption-input.live {
+  color: #0f172a;
+  background: rgba(255, 210, 63, 0.22);
+  border-color: rgba(202, 138, 4, 0.45);
+}
+html[data-theme='light'] .selbar,
+html[data-theme='light'] .hint {
+  background: rgba(255, 255, 255, 0.95);
+  color: #334155;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.15);
+}
+html[data-theme='light'] .swatch {
+  border-color: rgba(15, 23, 42, 0.25);
+}
+html[data-theme='light'] .swatch.on {
+  border-color: #0f172a;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.2);
+}
+html[data-theme='light'] .scrim {
+  background: rgba(15, 23, 42, 0.35);
+}
+html[data-theme='light'] .sheet {
+  background: linear-gradient(180deg, #ffffff, #f3f6fa);
+  box-shadow: 0 -20px 60px rgba(15, 23, 42, 0.25);
+}
+html[data-theme='light'] .text-input {
+  background: #ffffff;
+}
+html[data-theme='light'] .toast {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.2);
+}
+html[data-theme='light'] .hero {
+  background: linear-gradient(120deg, rgba(45, 114, 204, 0.16), #ffffff);
+}
+html[data-theme='light'] .hero p {
+  color: #334155;
+}
+html[data-theme='light'] .team-head {
+  background: linear-gradient(120deg, rgba(229, 57, 80, 0.14), #ffffff);
+}
+html[data-theme='light'] .card .thumb {
+  background: #dde6f1;
+}
+html[data-theme='light'] .cmp-pane,
+html[data-theme='light'] .slot.filled {
+  background: rgba(15, 23, 42, 0.03);
+}
+html[data-theme='light'] .cmp-caption {
+  background: rgba(255, 255, 255, 0.85);
+}
+html[data-theme='light'] .ed-top .vnote {
+  color: #0f172a;
+}
+html[data-theme='light'] .ed-top .vnote.bad strong {
+  color: #be123c;
+}
+html[data-theme='light'] .ed-top .vnote.good strong {
+  color: #047857;
+}
+html[data-theme='light'] .lineup-chip.on-lineup {
+  color: #92400e;
+  background: rgba(255, 210, 63, 0.28);
+}
+html[data-theme='light'] .jersey {
+  border-color: rgba(15, 23, 42, 0.25);
+}
+html[data-theme='light'] .team-colors {
+  background: rgba(15, 23, 42, 0.06);
+  border-color: rgba(15, 23, 42, 0.15);
+}
+html[data-theme='light'] .bench {
+  background: var(--bg);
+}
+
+/* ---------- Plein écran : boutons en transparence sur la surface (les deux thèmes) ---------- */
+.fs-controls {
+  background: rgba(8, 12, 24, 0.28) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  box-shadow: none !important;
+  backdrop-filter: blur(4px);
+}
+.fs-controls .icon-btn,
+.fs-controls .fs-step {
+  color: #ffffff !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+.fs-controls .icon-btn svg {
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+}
+.fs-controls .play-btn {
+  background: rgba(255, 210, 63, 0.82) !important;
+  box-shadow: none !important;
+}
+.fs-open {
+  background: rgba(8, 12, 24, 0.3) !important;
+  border-color: rgba(255, 255, 255, 0.25) !important;
+}
+
+/* Thème clair : états « sélectionné » (plus précis que les fonds ci-dessus) */
+html[data-theme='light'] .chip.on,
+html[data-theme='light'] .tabs button.on,
+html[data-theme='light'] .pos button.on {
+  background: #0f172a;
+  color: #ffffff;
+}
+html[data-theme='light'] .seg button.on {
+  background: rgba(255, 210, 63, 0.25);
+  border-color: #d4a100;
+}
+html[data-theme='light'] .vtab.good.on {
+  background: rgba(5, 150, 105, 0.12);
+  border-color: #059669;
+}
+html[data-theme='light'] .vtab.bad.on {
+  background: rgba(225, 29, 72, 0.1);
+  border-color: #e11d48;
+}
+html[data-theme='light'] .step-chip.add {
+  background: transparent;
+}
+html[data-theme='light'] .icon-btn.active {
+  color: #1a1300;
+}

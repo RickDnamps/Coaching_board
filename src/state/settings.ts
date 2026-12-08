@@ -3,12 +3,15 @@ import { persist } from 'zustand/middleware';
 import type { CreaseStyle, Format } from '../model/types';
 
 export type RinkStyle = 'hbll' | 'classique';
+export type Theme = 'auto' | 'sombre' | 'clair';
 
 export interface Settings {
   homeColor: string;
   awayColor: string;
   /** Contour des jetons (vide = automatique). */
   homeAccent: string;
+  /** Thème de l'interface : suit le téléphone, ou forcé sombre / clair. */
+  theme: Theme;
   /** Style de la surface : HBLL (Mirabel) ou classique. */
   rinkStyle: RinkStyle;
   awayAccent: string;
@@ -43,6 +46,7 @@ export const useSettings = create<Settings & { set: (p: Partial<Settings>) => vo
       awayColor: '#f4f4f5',
       homeAccent: '',
       rinkStyle: 'hbll',
+      theme: 'auto',
       awayAccent: '',
       homeColorsFrom: '',
       floorColor: '#2d72cc',

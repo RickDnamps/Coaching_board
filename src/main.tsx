@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/inter';
 import '@fontsource/bebas-neue';
 import './styles.css';
+import './theme.css';
 import { App } from './App';
 import { isNative } from './platform';
 import { restoreIfEmpty } from './state/autobackup';

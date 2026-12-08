@@ -8,10 +8,12 @@ import { CompareScreen } from './compare/CompareScreen';
 import { TeamScreen } from './team/TeamScreen';
 import { ConfirmHost, popBack, PromptHost, Toasts } from './ui/common';
 import { isNative } from './platform';
+import { useTheme } from './ui/theme';
 
 export function App() {
   const route = useNav((s) => s.route);
   const hasPlay = useEditor((s) => !!s.play);
+  useTheme();
 
   // Bouton retour Android : ferme la feuille ouverte ou revient à l'écran précédent.
   useEffect(() => {

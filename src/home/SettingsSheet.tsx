@@ -65,8 +65,12 @@ export function SettingsSheet({ open, onClose, onRestored }: { open: boolean; on
         </div>
       </div>
       <div className="toggle">
-        Effets (traînées, « BUT! », vibrations)
+        Effets (traînées, « BUT! »)
         <Switch on={s.effects} onChange={(v) => s.set({ effects: v })} />
+      </div>
+      <div className="toggle">
+        Vibrations
+        <Switch on={s.haptics} onChange={(v) => s.set({ haptics: v })} />
       </div>
       <div className="toggle" style={{ marginBottom: 18 }}>
         Afficher les prénoms sur les jetons

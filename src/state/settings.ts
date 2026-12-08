@@ -18,8 +18,10 @@ export interface Settings {
   crease: CreaseStyle;
   /** Multiplicateur de vitesse d'animation (1 = normal). */
   speed: number;
-  /** Effets : traînées, « BUT! », vibrations. */
+  /** Effets visuels : traînées, « BUT! ». */
   effects: boolean;
+  /** Vibrations du téléphone (dessin d'un déplacement, d'une passe, but). */
+  haptics: boolean;
   showNames: boolean;
   lastFormat: Format;
   lastGoalies: boolean;
@@ -47,6 +49,7 @@ export const useSettings = create<Settings & { set: (p: Partial<Settings>) => vo
       crease: 'rect',
       speed: 1,
       effects: true,
+      haptics: false,
       showNames: true,
       lastFormat: '3c3',
       lastGoalies: true,
@@ -54,12 +57,14 @@ export const useSettings = create<Settings & { set: (p: Partial<Settings>) => vo
     }),
     {
       name: 'coaching-board-settings',
-      version: 2,
+      version: 3,
       // v1 → v2 : surface au style HBLL (bleu vif de Mirabel) si l'ancien bleu par défaut était gardé.
       migrate: (old: unknown) => {
         const s = (old ?? {}) as Record<string, unknown>;
         if (s.floorColor === '#1d4f91') s.floorColor = '#2d72cc';
         delete s.blueLines;
+        // v3 : les vibrations deviennent un réglage à part, éteint par défaut.
+        s.haptics = false;
         return s as never;
       },
     },

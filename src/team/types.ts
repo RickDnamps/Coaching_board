@@ -11,6 +11,8 @@ export interface TeamPlayer {
   star?: boolean;
   /** Identifiant d'origine (ex. Carte Dek) pour les mises à jour. */
   externalId?: string;
+  /** Prénom corrigé à la main : l'actualisation depuis Carte Dek le garde. */
+  nameManual?: boolean;
 }
 
 export type LineKind = 'att' | 'def' | 'pp' | 'pk' | 'g';

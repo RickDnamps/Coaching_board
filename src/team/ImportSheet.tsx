@@ -85,7 +85,9 @@ export function ImportSheet({ open, onClose, existing, onDone }: Props) {
       return {
         id: prev?.id ?? uid('tp'),
         externalId: p.playerId,
-        name: shortName(p.fullName),
+        // Un prénom corrigé à la main n'est pas remplacé par l'orthographe de la ligue.
+        name: prev?.nameManual ? prev.name : shortName(p.fullName),
+        nameManual: prev?.nameManual,
         number: parseJersey(p.number) ?? prev?.number,
         position: prev?.position ?? (p.kind === 'goalie' ? 'G' : '?'),
         star: prev?.star,

@@ -387,7 +387,7 @@ function PlayersTab({ team, patch }: { team: TeamRoster; patch: (fn: (t: TeamRos
                 className="pname"
                 onClick={async () => {
                   const n = await askText('Prénom', p.name);
-                  if (n) setPlayer(p.id, { name: n });
+                  if (n) setPlayer(p.id, { name: n, nameManual: true });
                 }}
               >
                 {p.name}

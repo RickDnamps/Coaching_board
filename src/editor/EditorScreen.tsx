@@ -38,6 +38,9 @@ import { CATEGORY_LABEL } from '../library/meta';
 import { clonePlay } from '../model/factory';
 import { savePlay } from '../state/db';
 import { ApplyLineSheet } from '../team/ApplyLineSheet';
+import { LineupChip, LineupSheet } from '../team/LineupSheet';
+import { activeLineup, personalize, useLineup } from '../team/lineup';
+import { libraryPlay } from '../library';
 
 const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
   { id: 'move', label: 'Déplacer', icon: <Hand size={22} /> },
@@ -81,6 +84,18 @@ export function EditorScreen() {
   const [liveStep, setLiveStep] = useState(-1);
   const [sheet, setSheet] = useState<null | 'pieces' | 'more' | 'bad' | 'share'>(null);
   const stageRef = useRef<Konva.Stage | null>(null);
+  const [lineupOpen, setLineupOpen] = useState(false);
+  /** Change la ligne affichée : le jeu de la bibliothèque est rouvert avec les nouveaux joueurs. */
+  const reopenWithLineup = () => {
+    const cur = useEditor.getState();
+    if (!cur.play || cur.play.source !== 'library' || !cur.play.libraryId) return;
+    const original = libraryPlay(cur.play.libraryId);
+    if (!original) return;
+    const { variantId, step } = cur;
+    stopLive();
+    cur.open(personalize(original, activeLineup(useLineup.getState())));
+    useEditor.setState({ variantId, step });
+  };
   // L'aide en haut de la surface se retire seule pour ne pas cacher les joueurs.
   const [hintOn, setHintOn] = useState(true);
   useEffect(() => {
@@ -314,6 +329,11 @@ export function EditorScreen() {
             }}
             aria-label="Titre du jeu"
           />
+          {play.source === 'library' && (
+            <div style={{ padding: '2px 0' }}>
+              <LineupChip onClick={() => setLineupOpen(true)} />
+            </div>
+          )}
           <small>
             {FORMAT_LABEL[play.format]}
             {play.goalies ? ' + gardiens' : ''} · {CATEGORY_LABEL[play.category]}
@@ -586,6 +606,7 @@ export function EditorScreen() {
         </div>
       </div>
 
+      <LineupSheet open={lineupOpen} onClose={() => setLineupOpen(false)} onChange={reopenWithLineup} />
       <PiecesSheet open={sheet === 'pieces'} onClose={() => setSheet(null)} play={play} focusId={selPiece?.id} />
       <BadSheet open={sheet === 'bad'} onClose={() => setSheet(null)} steps={play.variants[0].steps.length} current={step} badCount={badCount} />
       <MoreSheet open={sheet === 'more'} onClose={() => setSheet(null)} play={play} onDeleted={back} />

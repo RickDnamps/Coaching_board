@@ -68,3 +68,19 @@
     min-width: 0 !important;
   }
 }
+
+.lineup-chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lineup-chip.on-lineup {
+  background: rgba(255, 210, 63, 0.14);
+  border-color: rgba(255, 210, 63, 0.45);
+  color: #ffe38a;
+}
+.ed-title .lineup-chip {
+  height: 28px;
+  font-size: 12px;
+  padding: 0 10px;
+}

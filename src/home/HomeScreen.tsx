@@ -15,6 +15,8 @@ import { Clock } from '../state/clock';
 import { compileVariant } from '../model/timeline';
 import { SettingsSheet } from './SettingsSheet';
 import { Logo } from '../ui/Logo';
+import { activeLineup, personalize, useLineup } from '../team/lineup';
+import { LineupChip, LineupSheet } from '../team/LineupSheet';
 
 export function HomeScreen({ initialTab }: { initialTab?: 'library' | 'mine' }) {
   const [tab, setTab] = useState<'library' | 'mine'>(initialTab ?? 'library');
@@ -30,8 +32,16 @@ export function HomeScreen({ initialTab }: { initialTab?: 'library' | 'mine' }) 
     reload();
   }, []);
 
+  const lineup = useLineup();
+  const lu = activeLineup(lineup);
+  const [lineupOpen, setLineupOpen] = useState(false);
+  useEffect(() => {
+    useLineup.getState().reload();
+  }, []);
+
   const openPlay = (play: Play) => {
-    useEditor.getState().open(play);
+    // Les jeux de la bibliothèque s'ouvrent « avec mes joueurs » (numéros, prénoms, légendes).
+    useEditor.getState().open(personalize(play, activeLineup(useLineup.getState())));
     go({ name: 'editor' });
   };
 
@@ -73,6 +83,9 @@ export function HomeScreen({ initialTab }: { initialTab?: 'library' | 'mine' }) 
       {tab === 'library' && (
         <>
           <div className="filters">
+            <LineupChip onClick={() => setLineupOpen(true)} />
+          </div>
+          <div className="filters">
             {(['all', '3c3', '4c4', '5c5'] as const).map((f) => (
               <button key={f} className={'chip' + (format === f ? ' on' : '')} onClick={() => setFormat(f)}>
                 {f === 'all' ? 'Tous les formats' : FORMAT_LABEL[f]}
@@ -94,7 +107,7 @@ export function HomeScreen({ initialTab }: { initialTab?: 'library' | 'mine' }) 
           ) : (
             <div className="grid">
               {lib.map((p) => (
-                <PlayCard key={p.id} play={p} onOpen={() => openPlay(p)} />
+                <PlayCard key={p.id} play={lu ? personalize(p, lu) : p} onOpen={() => openPlay(p)} />
               ))}
             </div>
           )}
@@ -132,6 +145,7 @@ export function HomeScreen({ initialTab }: { initialTab?: 'library' | 'mine' }) 
           openPlay(p);
         }}
       />
+      <LineupSheet open={lineupOpen} onClose={() => setLineupOpen(false)} />
       <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} onRestored={reload} />
     </div>
   );
@@ -162,7 +176,11 @@ function PlayCard({ play, onOpen, mine }: { play: Play; onOpen: () => void; mine
 }
 
 function Hero({ onNew, onLibrary, onOpen }: { onNew: () => void; onLibrary: () => void; onOpen: (p: Play) => void }) {
-  const demo = useMemo(() => LIBRARY.find((p) => p.libraryId === 'redonne-3c3') ?? LIBRARY[0], []);
+  const lineup = useLineup();
+  const demo = useMemo(() => {
+    const p = LIBRARY.find((x) => x.libraryId === 'redonne-3c3') ?? LIBRARY[0];
+    return p ? personalize(p, activeLineup(lineup)) : p;
+  }, [lineup]);
   const speed = useSettings((s) => s.speed);
   const cv = useMemo(() => (demo ? compileVariant(demo, demo.variants[0], speed) : null), [demo, speed]);
   const clock = useMemo(() => new Clock(), []);

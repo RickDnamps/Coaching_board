@@ -13,6 +13,7 @@ import { textOn, useSettings } from '../state/settings';
 import { toast } from '../state/toast';
 import { useEditor } from '../state/editor';
 import './team.css';
+import { useLineup } from './lineup';
 import { TEAM_COLORS } from '../state/settings';
 import { contrast } from './colors';
 
@@ -48,6 +49,8 @@ export function TeamScreen() {
   const team = teams?.find((t) => t.id === teamId) ?? teams?.[0];
   useEffect(() => {
     if (team) localStorage.setItem(LAST_KEY, team.id);
+    // L'équipe affichée ici devient celle des jeux « avec mes joueurs ».
+    if (team && useLineup.getState().teamId !== team.id) useLineup.setState({ teamId: team.id, attId: undefined, defId: undefined });
   }, [team]);
 
   // Modifications + sauvegarde (anti-rebond)
@@ -58,7 +61,7 @@ export function TeamScreen() {
       const next = { ...fn(team), updatedAt: Date.now() };
       setTeams((list) => (list ?? []).map((t) => (t.id === next.id ? next : t)));
       clearTimeout(timer.current);
-      timer.current = setTimeout(() => saveTeam(next), 300);
+      timer.current = setTimeout(() => saveTeam(next).then(() => useLineup.getState().reload()), 300);
     },
     [team],
   );

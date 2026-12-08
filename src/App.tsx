@@ -9,6 +9,7 @@ import { TeamScreen } from './team/TeamScreen';
 import { ConfirmHost, popBack, PromptHost, Toasts } from './ui/common';
 import { isNative } from './platform';
 import { useTheme } from './ui/theme';
+import { ErrorBoundary } from './ui/ErrorBoundary';
 
 export function App() {
   const route = useNav((s) => s.route);
@@ -35,7 +36,14 @@ export function App() {
 
   return (
     <>
-      {screen}
+      <ErrorBoundary
+        onHome={() => {
+          useEditor.getState().close();
+          useNav.getState().go({ name: 'home' });
+        }}
+      >
+        {screen}
+      </ErrorBoundary>
       <PromptHost />
       <ConfirmHost />
       <Toasts />

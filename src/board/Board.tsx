@@ -4,6 +4,7 @@ import { Circle, Ellipse, Group, Layer, Line, Stage, Text } from 'react-konva';
 import type Konva from 'konva';
 import type { Annotation, MoveAction, Play, Variant, Vec } from '../model/types';
 import { rinkGeom, netCenter } from '../model/rink';
+import type { Box } from '../model/frame';
 import { type CompiledVariant, type Frame, frameAt, frameInStep, toFt, toNorm } from '../model/timeline';
 import { dist, distToPolyline, flat, lerp, makeTrack, sampleSpline, strokeToWaypoints } from '../model/geometry';
 import { arrowShape, type ArrowKind } from './arrows';
@@ -38,6 +39,10 @@ export interface BoardProps {
   forceView?: Play['view'];
   /** Toucher la surface pendant la lecture en pause ou terminée (retour à l'édition). */
   onLiveTap?: () => void;
+  /** Cadrage sur une zone (pieds) : remplace la vue du jeu (cadrage automatique sur l'action). */
+  frame?: Box;
+  /** Bandes réservées (px) où l'action n'est jamais placée (légende, boutons par-dessus). */
+  insets?: { top: number; bottom: number };
 }
 
 interface View {
@@ -86,35 +91,61 @@ export function Board(props: BoardProps) {
   // Sens choisi la dernière fois : on ne le change que si l'autre est nettement meilleur
   // (sinon la surface pivoterait pour quelques pixels, par ex. quand la légende change).
   const lastRot = useRef<{ mode: string; rotated: boolean } | null>(null);
+  const frame = props.frame;
+  const insetTop = props.insets?.top ?? 0;
+  const insetBottom = props.insets?.bottom ?? 0;
   const view: View = useMemo(() => {
-    // Sens de la surface : celui qui la rend la plus grande à l'écran (horizontal à égalité).
-    const bw = (viewMode === 'full' ? L : L / 2 + 10 + MARGIN) + MARGIN;
-    const bh = W + 2 * MARGIN;
-    const kFlat = Math.min(size.w / bw, size.h / bh);
-    const kTall = Math.min(size.w / bh, size.h / bw);
+    // Zone à montrer : la boîte d'action (cadrage automatique) ou la vue du jeu.
+    let box: Box;
+    if (frame) box = frame;
+    else {
+      box = { x0: -MARGIN, x1: L + MARGIN, y0: -MARGIN, y1: W + MARGIN };
+      if (viewMode === 'left') box.x1 = L / 2 + 10;
+      if (viewMode === 'right') box.x0 = L / 2 - 10;
+    }
+    const bw = box.x1 - box.x0;
+    const bh = box.y1 - box.y0;
+    const aw = Math.max(1, size.w);
+    const ah = Math.max(1, size.h - insetTop - insetBottom);
+    // Sens de la surface : celui qui rend la zone la plus grande (on ne change pas pour quelques pixels).
+    const kFlat = Math.min(aw / bw, ah / bh);
+    const kTall = Math.min(aw / bh, ah / bw);
+    const key = `${box.x0.toFixed(0)},${box.x1.toFixed(0)},${box.y0.toFixed(0)},${box.y1.toFixed(0)}`;
     let rotated: boolean;
     if (forceRotated !== undefined) rotated = forceRotated;
     else {
-      const prev = lastRot.current?.mode === viewMode ? lastRot.current.rotated : undefined;
-      if (prev === undefined) rotated = kTall > kFlat * 1.08;
+      const prev = lastRot.current?.mode === key ? lastRot.current.rotated : undefined;
+      // À peu près égal : la surface suit le sens de l'écran (tablette couchée = surface couchée).
+      if (prev === undefined) rotated = kTall > kFlat * 1.1 ? true : kFlat > kTall * 1.1 ? false : ah > aw;
       else rotated = prev ? !(kFlat > kTall * 1.15) : kTall > kFlat * 1.15;
-      if (size.w > 0 && size.h > 0) lastRot.current = { mode: viewMode, rotated };
+      if (size.w > 0 && size.h > 0) lastRot.current = { mode: key, rotated };
     }
-    let x0 = -MARGIN;
-    let x1 = L + MARGIN;
-    if (viewMode === 'left') x1 = L / 2 + 10;
-    if (viewMode === 'right') x0 = L / 2 - 10;
-    const y0 = -MARGIN;
-    const y1 = W + MARGIN;
-    const vbW = x1 - x0;
-    const vbH = y1 - y0;
+    // On ne montre pas plus loin que les bandes quand ce n'est pas nécessaire.
+    const fit = (visLo: number, span: number, lo: number, hi: number) =>
+      span >= hi - lo ? (lo + hi) / 2 - span / 2 : Math.max(lo, Math.min(hi - span, visLo));
+    const loX = -MARGIN;
+    const hiX = L + MARGIN;
+    const loY = -MARGIN;
+    const hiY = W + MARGIN;
     if (!rotated) {
-      const k = Math.max(0.01, Math.min(size.w / vbW, size.h / vbH));
-      return { k, rotated, gx: (size.w - vbW * k) / 2 - x0 * k, gy: (size.h - vbH * k) / 2 - y0 * k };
+      const k = Math.max(0.01, kFlat);
+      let gx = (aw - bw * k) / 2 - box.x0 * k;
+      let gy = insetTop + (ah - bh * k) / 2 - box.y0 * k;
+      gx = -fit(-gx / k, size.w / k, loX, hiX) * k;
+      // Les bandes réservées peuvent montrer un peu hors de la surface : l'action reste dégagée.
+      gy = -fit(-gy / k, size.h / k, loY - insetTop / k, hiY + insetBottom / k) * k;
+      return { k, rotated, gx, gy };
     }
-    const k = Math.max(0.01, Math.min(size.w / vbH, size.h / vbW));
-    return { k, rotated, gx: (size.w - vbH * k) / 2 - y0 * k, gy: (size.h - vbW * k) / 2 + x1 * k };
-  }, [size, L, W, viewMode, forceRotated]);
+    const k = Math.max(0.01, kTall);
+    let gx = (aw - bh * k) / 2 - box.y0 * k;
+    let gy = insetTop + (ah - bw * k) / 2 + box.x1 * k;
+    gx = -fit(-gx / k, size.w / k, loY, hiY) * k;
+    // Haut de l'écran = x le plus grand ; on recadre sur la plage visible [gy/k - h/k, gy/k].
+    const span = size.h / k;
+    const xLow = fit(gy / k - span, span, loX - insetBottom / k, hiX + insetTop / k);
+    gy = (xLow + span) * k;
+    return { k, rotated, gx, gy };
+  }, [size, L, W, viewMode, forceRotated, frame, insetTop, insetBottom]);
 
   const screenToFt = useCallback(
     (sx: number, sy: number): Vec =>

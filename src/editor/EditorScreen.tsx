@@ -38,6 +38,10 @@ import { deletePlay } from '../state/db';
 import { toast } from '../state/toast';
 import { shareBlob } from '../share';
 import { exportVideo } from './video';
+import { actionBox } from '../model/frame';
+
+/** Plein écran : bandes réservées en haut (boutons) et en bas (légende), en pixels. */
+const FS_INSETS = { top: 78, bottom: 104 };
 import { isNative } from '../platform';
 import { CATEGORY_LABEL } from '../library/meta';
 import { clonePlay } from '../model/factory';
@@ -81,6 +85,8 @@ export function EditorScreen() {
   const go = useNav((s) => s.go);
 
   const cv = useMemo(() => compileVariant(play, variant, speed), [play, variant, speed]);
+  // Cadrage automatique sur l'action (toutes les versions, pour garder le même cadre entre Bon / Pas bon).
+  const actionFrame = useMemo(() => actionBox(play, play.variants.map((v) => compileVariant(play, v, 1))), [play]);
   const clock = useMemo(() => new Clock(), []);
   clock.end = cv.total;
 
@@ -495,9 +501,11 @@ export function EditorScreen() {
           variant={variant}
           cv={cv}
           step={step}
-          editable={editMode}
+          editable={editMode && !full}
           clock={clock}
           live={live}
+          frame={!editMode || full ? actionFrame : undefined}
+          insets={full ? FS_INSETS : undefined}
           onRequestText={onRequestText}
           onStage={(s) => (stageRef.current = s)}
           onLiveTap={backToEdit}
@@ -526,6 +534,12 @@ export function EditorScreen() {
             <button className="icon-btn" onClick={() => setFull(false)} aria-label="Quitter le plein écran">
               <Minimize2 size={21} />
             </button>
+          </div>
+        )}
+        {full && (
+          // Légende posée sur la surface, dans la bande du bas réservée (jamais sur l'action).
+          <div className="fs-caption" key={'fs-' + shownStep}>
+            {(live ? liveCaption : caption) || ''}
           </div>
         )}
         {videoBusy !== null && (

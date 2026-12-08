@@ -81,6 +81,17 @@ export function SettingsSheet({ open, onClose, onRestored }: { open: boolean; on
           </button>
         </div>
       </div>
+      <div className="field">
+        <span className="label">Barre d’outils (mode « modifier »)</span>
+        <div className="seg">
+          <button className={s.toolsSide === 'gauche' ? 'on' : ''} onClick={() => s.set({ toolsSide: 'gauche' })}>
+            À gauche
+          </button>
+          <button className={s.toolsSide !== 'gauche' ? 'on' : ''} onClick={() => s.set({ toolsSide: 'droite' })}>
+            À droite
+          </button>
+        </div>
+      </div>
       <div className="toggle">
         Effets (traînées, « BUT! »)
         <Switch on={s.effects} onChange={(v) => s.set({ effects: v })} />

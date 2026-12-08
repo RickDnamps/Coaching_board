@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type Konva from 'konva';
 import {
   ArrowLeft,
   Circle as CircleIcon,
   Columns2,
   Copy,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Hand,
+  Eye,
   Maximize2,
   Minimize2,
   MoreVertical,
@@ -94,7 +96,7 @@ export function EditorScreen() {
   const [live, setLive] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [liveStep, setLiveStep] = useState(-1);
-  const [sheet, setSheet] = useState<null | 'pieces' | 'more' | 'bad' | 'share'>(null);
+  const [sheet, setSheet] = useState<null | 'pieces' | 'more' | 'bad' | 'share' | 'versions'>(null);
   const stageRef = useRef<Konva.Stage | null>(null);
   const [lineupOpen, setLineupOpen] = useState(false);
   /** Change la ligne affichée : le jeu de la bibliothèque est rouvert avec les nouveaux joueurs. */
@@ -126,6 +128,23 @@ export function EditorScreen() {
     stepScroll.current?.querySelector('.step-chip.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   }, [step, live, liveStep, variant.steps.length]);
 
+  /** Peint la barre de lecture et le remplissage des étapes ; renvoie l'étape jouée. */
+  const paintProgress = useCallback(
+    (t: number) => {
+      const frac = cv.total > 0 ? t / cv.total : 0;
+      if (scrubBar.current) scrubBar.current.style.transform = `scaleX(${frac})`;
+      let idx = -1;
+      cv.steps.forEach((s, i) => {
+        const el = chipFills.current[i];
+        const u = Math.max(0, Math.min(1, (t - s.start) / s.duration));
+        if (el) el.style.transform = `scaleX(${u})`;
+        if (t >= s.start && t < s.start + s.duration) idx = i;
+      });
+      if (t >= cv.total && cv.steps.length) idx = cv.steps.length - 1;
+      return idx;
+    },
+    [cv],
+  );
   // Lecture : suivi de l'étape en cours, barre de progression.
   useEffect(() => {
     const unsub = clock.subscribe((t) => {
@@ -138,24 +157,14 @@ export function EditorScreen() {
         clock.seek(at);
         return;
       }
-      const frac = cv.total > 0 ? t / cv.total : 0;
-      if (scrubBar.current) scrubBar.current.style.transform = `scaleX(${frac})`;
-      let idx = -1;
-      cv.steps.forEach((s, i) => {
-        const el = chipFills.current[i];
-        const u = Math.max(0, Math.min(1, (t - s.start) / s.duration));
-        if (el) el.style.transform = `scaleX(${u})`;
-        if (t >= s.start && t < s.start + s.duration) idx = i;
-      });
-      if (t >= cv.total && cv.steps.length) idx = cv.steps.length - 1;
-      setLiveStep(idx);
+      setLiveStep(paintProgress(t));
     });
     const unEnd = clock.onEnd(() => setPlaying(false));
     return () => {
       unsub();
       unEnd();
     };
-  }, [clock, cv]);
+  }, [clock, cv, paintProgress]);
 
   const stopLive = useCallback(() => {
     clock.pause();
@@ -295,6 +304,82 @@ export function EditorScreen() {
   // Barre posée sur la surface (plein écran et mode « regarder ») : devient presque transparente
   // après 3 s sans toucher l'écran, et réapparaît dès qu'on touche.
   const overlay = full || !editMode;
+  /** Mode « modifier » : la surface prend tout l'écran, les commandes sont posées dessus. */
+  const editing = editMode && !full;
+  const toolsSide = useSettings((s) => s.toolsSide);
+  // Barre d'outils cachée sur le côté : on touche (ou glisse) la languette, elle sort, puis se
+  // range seule après le choix d'un outil ou 5 s sans y toucher.
+  const [drawer, setDrawer] = useState(false);
+  const [drawerTick, setDrawerTick] = useState(0);
+  useEffect(() => {
+    if (!drawer) return;
+    const t = setTimeout(() => setDrawer(false), 5000);
+    return () => clearTimeout(t);
+  }, [drawer, drawerTick]);
+  useEffect(() => {
+    if (!drawer) return;
+    return pushBack(() => setDrawer(false));
+  }, [drawer]);
+  useEffect(() => {
+    if (!editing) setDrawer(false);
+  }, [editing]);
+  const pickTool = (id: Tool) => {
+    stopLive();
+    ed.setTool(id);
+    setDrawerTick((n) => n + 1);
+    // Crayon, texte, zone : on laisse le temps de choisir la couleur.
+    if (id !== 'ink' && id !== 'text' && id !== 'zone') setTimeout(() => setDrawer(false), 160);
+  };
+  const handleSwipe = useRef<{ x: number } | null>(null);
+  // Doigts « avalés » pour ranger la barre d'outils : leurs suites (2e doigt d'un pincement,
+  // lâcher) n'arrivent pas non plus à la surface (sinon le 2e doigt dessinerait).
+  const swallowed = useRef(new Set<number>());
+  useEffect(() => swallowed.current.clear(), [editing]);
+  // Surface zoomée : un glissement à un doigt la déplace au lieu de changer de jeu.
+  const zoomedRef = useRef(false);
+  const onZoomChange = useCallback((z: boolean) => void (zoomedRef.current = z), []);
+  // Image / vidéo partagée : surface entière, sans zoom ni bandes réservées.
+  const [exportFrame, setExportFrame] = useState(false);
+  // Bandes réservées (barre du haut, barre du bas) mesurées pour de vrai : la surface est cadrée entre les deux.
+  const boardWrap = useRef<HTMLDivElement>(null);
+  const topRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
+  const [edInsets, setEdInsets] = useState({ top: 60, bottom: 116, left: 0, right: 0 });
+  useLayoutEffect(() => {
+    if (!editing) return;
+    const measure = () => {
+      const b = boardWrap.current?.getBoundingClientRect();
+      const t = topRef.current?.getBoundingClientRect();
+      const d = dockRef.current?.getBoundingClientRect();
+      if (!b || !t || !d || b.height < 50) return;
+      const bottom = Math.max(0, Math.round(b.bottom - d.top + 4));
+      // Écran bas (téléphone couché) : la barre du haut devient une colonne sur le côté.
+      const rail = t.height > t.width * 1.5;
+      const onLeft = t.left + t.width / 2 < b.left + b.width / 2;
+      // En colonne : la surface reste quand même sous la barre d'état (zone sûre du haut).
+      const top = rail ? Math.max(0, Math.round(t.top - b.top - 6)) : Math.max(0, Math.round(t.bottom - b.top + 4));
+      const left = rail && onLeft ? Math.round(t.right - b.left + 4) : 0;
+      const right = rail && !onLeft ? Math.round(b.right - t.left + 4) : 0;
+      setEdInsets((p) => (p.top === top && p.bottom === bottom && p.left === left && p.right === right ? p : { top, bottom, left, right }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    for (const r of [boardWrap, topRef, dockRef]) if (r.current) ro.observe(r.current);
+    // La barre d'état peut réapparaître après coup (sortie du plein écran) : on remesure.
+    window.addEventListener('resize', measure);
+    const late = setTimeout(measure, 400);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+      clearTimeout(late);
+    };
+  }, [editing]);
+  // Changement de mode pendant une lecture en pause : la barre de lecture affichée est neuve.
+  useLayoutEffect(() => {
+    if (live) paintProgress(clock.t);
+    stepScroll.current?.querySelector('.step-chip.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, full]);
   const [ctrlOn, setCtrlOn] = useState(true);
   const [touchTick, setTouchTick] = useState(0);
   const wake = () => {
@@ -407,15 +492,48 @@ export function EditorScreen() {
   };
 
   const caption = step < 0 ? variant.initial.caption ?? '' : variant.steps[step]?.caption ?? '';
+  const editCaption = async () => {
+    stopLive();
+    const s0 = useEditor.getState().step;
+    const v = await askText(
+      s0 < 0 ? 'Légende du départ' : `Légende de l’étape ${s0 + 1}`,
+      caption,
+      s0 < 0 ? 'ex. « Mise au jeu en zone offensive »' : 'ex. « Le D reste devant le filet »',
+      { allowEmpty: true },
+    );
+    if (v === null || v === caption) return;
+    ed.update((d) => {
+      const vv = draftVariant(d);
+      if (!vv) return;
+      if (s0 < 0) vv.initial.caption = v || undefined;
+      else if (vv.steps[s0]) vv.steps[s0].caption = v || undefined;
+    });
+  };
+  const deleteCurrentStep = async () => {
+    if (step < 0 || variant.steps.length <= 1) return;
+    if (await confirmBox(`Supprimer l’étape ${step + 1} ?`, 'Ses déplacements, passes et notes seront effacés.', 'Supprimer', true)) {
+      stopLive();
+      ed.deleteStep(step);
+    }
+  };
   const liveCaption = live ? (liveStep >= 0 ? variant.steps[liveStep]?.caption : variant.initial.caption) : undefined;
   const badCount = play.variants.filter((v) => v.verdict === 'bad').length;
 
+  const nextFrames = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
   const sharePng = async () => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    const url = stage.toDataURL({ pixelRatio: 2, mimeType: 'image/png' });
-    const blob = await (await fetch(url)).blob();
-    await shareBlob(blob, play.title, play.title);
+    if (!stageRef.current) return;
+    setExportFrame(true);
+    try {
+      await nextFrames();
+      const stage = stageRef.current;
+      if (!stage) return;
+      const url = stage.toDataURL({ pixelRatio: 2, mimeType: 'image/png' });
+      const blob = await (await fetch(url)).blob();
+      setExportFrame(false);
+      await shareBlob(blob, play.title, play.title);
+    } finally {
+      setExportFrame(false);
+    }
   };
 
   const [videoBusy, setVideoBusy] = useState<number | null>(null);
@@ -428,6 +546,7 @@ export function EditorScreen() {
     setVideoBusy(0);
     exporting.current = true;
     try {
+      await nextFrames();
       const blob = await exportVideo(stage, clock, cv.total, (p) => setVideoBusy(p), {
         title: play.title + (variant.verdict === 'bad' ? ' — ✗ Pas bon' : ''),
         captionAt: (t) => {
@@ -450,10 +569,17 @@ export function EditorScreen() {
 
   return (
     <div
-      className={'editor screen-enter' + (editMode ? '' : ' view-mode') + (full ? ' fullscreen' : '') + (overlay ? ' overlay-mode' : '')}
+      className={
+        'editor screen-enter' +
+        (editMode ? '' : ' view-mode') +
+        (full ? ' fullscreen' : '') +
+        (overlay ? ' overlay-mode' : '') +
+        (editing ? ' editing tools-' + (toolsSide === 'gauche' ? 'left' : 'right') : '')
+      }
       onPointerDownCapture={() => overlay && wake()}
     >
-      {/* Barre du haut */}
+      {/* Barre du haut (mode « regarder ») */}
+      {!editing && (
       <div className="ed-top" inert={busy}>
         <button className="icon-btn" onClick={back} aria-label="Retour">
           <ArrowLeft size={24} />
@@ -527,55 +653,39 @@ export function EditorScreen() {
           </div>
         )}
       </div>
-
-      {/* Outils */}
-      <div className="ed-tools" inert={busy}>
-        <div className="tool-group">
-          {TOOLS.map((t) => (
-            <button
-              key={t.id}
-              className={'icon-btn' + (tool === t.id ? ' active' : '')}
-              onClick={() => {
-                stopLive();
-                ed.setTool(t.id);
-              }}
-              title={t.label}
-              aria-label={t.label}
-            >
-              {t.icon}
-            </button>
-          ))}
-        </div>
-        {(tool === 'ink' || tool === 'text' || tool === 'zone') && (
-          <div className="tool-group colors">
-            {INK_COLORS.map((c) => (
-              <button key={c} className={'swatch' + (inkColor === c ? ' on' : '')} style={{ background: c }} onClick={() => ed.setInkColor(c)} aria-label="Couleur" />
-            ))}
-          </div>
-        )}
-        <div className="tool-group">
-          <button className="icon-btn" onClick={() => setSheet('pieces')} title="Joueurs" aria-label="Joueurs">
-            <Users size={22} />
-          </button>
-          <button className="icon-btn" onClick={ed.undo} disabled={!canUndo} title="Annuler" aria-label="Annuler">
-            <Undo2 size={22} />
-          </button>
-          <button className="icon-btn" onClick={ed.redo} disabled={!canRedo} title="Rétablir" aria-label="Rétablir">
-            <Redo2 size={22} />
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* Surface */}
       <div
         className="ed-board"
+        ref={boardWrap}
+        onPointerDownCapture={(e) => {
+          // Barre d'outils sortie : toucher la surface la range (sans dessiner par accident).
+          if ((drawer || swallowed.current.size > 0) && !(e.target as HTMLElement).closest('.tool-drawer')) {
+            swallowed.current.add(e.pointerId);
+            e.stopPropagation();
+            e.preventDefault();
+            if (drawer) setDrawer(false);
+          }
+        }}
+        onPointerUpCapture={(e) => {
+          if (swallowed.current.delete(e.pointerId)) e.stopPropagation();
+        }}
+        onPointerCancelCapture={(e) => {
+          if (swallowed.current.delete(e.pointerId)) e.stopPropagation();
+        }}
         onPointerDown={(e) => {
-          if (overlay && e.isPrimary) swipe.current = { x: e.clientX, y: e.clientY, t: performance.now() };
+          // Deux doigts (zoom) : ce n'est pas un glissement vers le jeu suivant.
+          if (!e.isPrimary) {
+            swipe.current = null;
+            return;
+          }
+          if (overlay && !zoomedRef.current) swipe.current = { x: e.clientX, y: e.clientY, t: performance.now() };
         }}
         onPointerUp={(e) => {
           const st = swipe.current;
           swipe.current = null;
-          if (!overlay || !st) return;
+          if (!overlay || !st || !e.isPrimary) return;
           const dx = e.clientX - st.x;
           const dy = e.clientY - st.y;
           if (Math.abs(dx) > 70 && Math.abs(dy) < 60 && performance.now() - st.t < 700) goPlay(dx < 0 ? 1 : -1);
@@ -586,24 +696,18 @@ export function EditorScreen() {
           variant={variant}
           cv={cv}
           step={step}
-          editable={editMode && !full}
+          editable={editing}
           clock={clock}
           live={live}
           frame={!editMode || full ? actionFrame : undefined}
-          insets={overlay ? FS_INSETS : undefined}
+          insets={exportFrame || busy ? undefined : overlay ? FS_INSETS : edInsets}
+          exportMode={exportFrame || busy}
+          onZoomChange={onZoomChange}
           onRequestText={onRequestText}
           onStage={(s) => (stageRef.current = s)}
           onLiveTap={backToEdit}
         />
-        {editMode && !full && !live && !selection && hintOn && (
-          <div className="hint">{step < 0 ? 'Départ : place les joueurs, glisse la balle sur un joueur, puis « + Étape »' : HINTS[tool]}</div>
-        )}
-        {editMode && !full && live && !playing && !busy && hintOn && <div className="hint">Touche la surface ou une étape pour modifier</div>}
-        {!overlay && (
-          <button className="fs-open" onClick={() => setFull(true)} aria-label="Plein écran" title="Plein écran">
-            <Maximize2 size={20} />
-          </button>
-        )}
+        {!editing && videoBusy !== null && <div className="hint">Création de la vidéo… {Math.round(videoBusy * 100)} %</div>}
         {overlay && (
           <>
             <button className={'play-nav prev' + (ctrlOn ? '' : ' idle')} onClick={() => goPlay(-1)} aria-label="Jeu précédent">
@@ -646,59 +750,232 @@ export function EditorScreen() {
             {(live ? liveCaption : caption) || ''}
           </div>
         )}
-        {videoBusy !== null && (
-          <div className="hint">
-            Création de la vidéo… {Math.round(videoBusy * 100)} %
-          </div>
-        )}
-        {!live && selection && (
-          <div className="selbar">
-            {selAction?.type === 'move' && (
-              <>
-                <button className={'btn' + (selAction.style === 'skate' ? ' on' : '')} onClick={() => patchAction({ style: 'skate' })}>
-                  Avancer
-                </button>
-                <button className={'btn' + (selAction.style === 'backward' ? ' on' : '')} onClick={() => patchAction({ style: 'backward' })}>
-                  Reculer
-                </button>
-                <button className={'btn' + (selAction.stop ? ' on' : '')} onClick={() => patchAction({ stop: !selAction.stop })}>
-                  Arrêt ⊥
-                </button>
-              </>
-            )}
-            {selAction?.type === 'shot' && (
-              <button className={'btn' + (selAction.goal ? ' on' : '')} onClick={() => patchAction({ goal: !selAction.goal })}>
-                🥅 But!
+
+        {editing && (
+          <>
+            {/* Barre du haut : une seule ligne, en transparence */}
+            <div className="ed2-top" ref={topRef} inert={busy}>
+              <button className="g-btn" onClick={back} aria-label="Retour">
+                <ArrowLeft size={22} />
               </button>
-            )}
-            {selPiece && (
-              <button className="btn" onClick={() => setSheet('pieces')}>
-                Modifier #{selPiece.number ?? ''}
+              <button className={'ed2-title ' + variant.verdict} onClick={() => setSheet('versions')} aria-label="Titre et versions du jeu">
+                <span className="vbadge">{variant.verdict === 'good' ? '✓' : '✗'}</span>
+                <span className="ed2-title-text">
+                  <b>{play.title || 'Sans titre'}</b>
+                  <small>
+                    {variant.name}
+                    {play.variants.length > 1 ? ` · ${play.variants.length} versions` : ''}
+                  </small>
+                </span>
+                <ChevronDown size={16} className="chev" />
               </button>
-            )}
-            {selPiece && step < 0 && selPiece.kind === 'player' && (
+              <button className="g-btn" onClick={ed.undo} disabled={!canUndo} aria-label="Annuler">
+                <Undo2 size={21} />
+              </button>
+              <button className="g-btn" onClick={ed.redo} disabled={!canRedo} aria-label="Rétablir">
+                <Redo2 size={21} />
+              </button>
+              <button className="g-btn" onClick={() => setSheet('more')} aria-label="Plus">
+                <MoreVertical size={21} />
+              </button>
+            </div>
+
+            {/* Barre d'outils cachée sur le côté */}
+            <div
+              className={'tool-drawer ' + (toolsSide === 'gauche' ? 'left' : 'right') + (drawer ? ' open' : '')}
+              style={{ top: edInsets.top, bottom: edInsets.bottom }}
+              inert={busy}
+            >
               <button
-                className="btn"
-                onClick={() =>
-                  ed.update((d) => {
-                    const v = draftVariant(d);
-                    if (v) v.initial.ball = { carrier: selPiece.id };
-                  })
-                }
+                className="drawer-handle"
+                aria-label="Ouvrir les outils"
+                onPointerDown={(e) => (handleSwipe.current = { x: e.clientX })}
+                onPointerMove={(e) => {
+                  const st = handleSwipe.current;
+                  if (!st) return;
+                  const inward = toolsSide === 'gauche' ? e.clientX - st.x : st.x - e.clientX;
+                  if (inward > 14) {
+                    handleSwipe.current = null;
+                    setDrawer(true);
+                  }
+                }}
+                onPointerUp={() => (handleSwipe.current = null)}
+                onClick={() => setDrawer(true)}
               >
-                Donner la balle
+                {TOOLS.find((t) => t.id === tool)?.icon}
+                {(tool === 'ink' || tool === 'text' || tool === 'zone') && <span className="dot" style={{ background: inkColor }} />}
               </button>
-            )}
-            <button className="btn danger" onClick={deleteSelection} aria-label="Supprimer">
-              <Trash2 size={18} />
-            </button>
-            <button className="btn ghost" onClick={() => ed.select(null)} aria-label="Fermer">
-              <X size={18} />
-            </button>
-          </div>
+              <div className="drawer-panel" onPointerDown={() => setDrawerTick((n) => n + 1)}>
+                {TOOLS.map((t) => (
+                  <button key={t.id} className={'drawer-tool' + (tool === t.id ? ' active' : '')} onClick={() => pickTool(t.id)} aria-label={t.label}>
+                    {t.icon}
+                    <span>{t.label}</span>
+                  </button>
+                ))}
+                {(tool === 'ink' || tool === 'text' || tool === 'zone') && (
+                  <div className="drawer-colors">
+                    {INK_COLORS.map((c) => (
+                      <button
+                        key={c}
+                        className={'swatch' + (inkColor === c ? ' on' : '')}
+                        style={{ background: c }}
+                        onClick={() => {
+                          ed.setInkColor(c);
+                          setTimeout(() => setDrawer(false), 160);
+                        }}
+                        aria-label="Couleur"
+                      />
+                    ))}
+                  </div>
+                )}
+                <div className="drawer-sep" />
+                <button
+                  className="drawer-tool"
+                  onClick={() => {
+                    setDrawer(false);
+                    setSheet('pieces');
+                  }}
+                  aria-label="Joueurs"
+                >
+                  <Users size={21} />
+                  <span>Joueurs</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Barre du bas : légende (ou actions de la sélection) + étapes et lecture */}
+            <div className="ed2-dock" ref={dockRef} inert={busy}>
+              <div className="ed2-pill-row">
+                {videoBusy !== null ? (
+                  <div className="ed2-pill info">Création de la vidéo… {Math.round(videoBusy * 100)} %</div>
+                ) : !live && selection ? (
+                  <div className="ed2-pill sel">
+                    {selAction?.type === 'move' && (
+                      <>
+                        <button className={'btn' + (selAction.style === 'skate' ? ' on' : '')} onClick={() => patchAction({ style: 'skate' })}>
+                          Avancer
+                        </button>
+                        <button className={'btn' + (selAction.style === 'backward' ? ' on' : '')} onClick={() => patchAction({ style: 'backward' })}>
+                          Reculer
+                        </button>
+                        <button className={'btn' + (selAction.stop ? ' on' : '')} onClick={() => patchAction({ stop: !selAction.stop })}>
+                          Arrêt ⊥
+                        </button>
+                      </>
+                    )}
+                    {selAction?.type === 'shot' && (
+                      <button className={'btn' + (selAction.goal ? ' on' : '')} onClick={() => patchAction({ goal: !selAction.goal })}>
+                        🥅 But!
+                      </button>
+                    )}
+                    {selPiece && (
+                      <button className="btn" onClick={() => setSheet('pieces')}>
+                        Modifier #{selPiece.number ?? ''}
+                      </button>
+                    )}
+                    {selPiece && step < 0 && selPiece.kind === 'player' && (
+                      <button
+                        className="btn"
+                        onClick={() =>
+                          ed.update((d) => {
+                            const v = draftVariant(d);
+                            if (v) v.initial.ball = { carrier: selPiece.id };
+                          })
+                        }
+                      >
+                        Donner la balle
+                      </button>
+                    )}
+                    <button className="btn danger" onClick={deleteSelection} aria-label="Supprimer">
+                      <Trash2 size={18} />
+                    </button>
+                    <button className="btn ghost" onClick={() => ed.select(null)} aria-label="Fermer">
+                      <X size={18} />
+                    </button>
+                  </div>
+                ) : live ? (
+                  <div className="ed2-pill live" key={'live-' + liveStep}>
+                    {liveCaption || (playing ? '' : 'Touche la surface ou une étape pour modifier')}
+                  </div>
+                ) : hintOn ? (
+                  <button className="ed2-pill hint-pill" onClick={editCaption}>
+                    {step < 0 ? 'Place les joueurs, glisse la balle sur un joueur, puis « + Étape »' : HINTS[tool]}
+                  </button>
+                ) : (
+                  <button className={'ed2-pill caption' + (caption ? '' : ' empty')} onClick={editCaption}>
+                    <Pencil size={14} />
+                    <span>{caption || (step < 0 ? 'Ajouter une légende au départ' : `Ajouter une légende à l’étape ${step + 1}`)}</span>
+                  </button>
+                )}
+              </div>
+              <div className="ed2-row">
+                <div
+                  className="ed2-scrub"
+                  onPointerDown={(e) => {
+                    const el = e.currentTarget;
+                    el.setPointerCapture(e.pointerId);
+                    const seek = (x: number) => {
+                      const r = el.getBoundingClientRect();
+                      clock.pause();
+                      setPlaying(false);
+                      setLive(true);
+                      clock.seek(Math.max(0, Math.min(1, (x - r.left) / r.width)) * cv.total);
+                    };
+                    seek(e.clientX);
+                    el.onpointermove = (ev) => seek(ev.clientX);
+                    el.onpointerup = () => (el.onpointermove = null);
+                  }}
+                >
+                  <div className="track">
+                    <div className="bar" ref={scrubBar} />
+                  </div>
+                </div>
+                <button className="play-btn" onClick={togglePlay} aria-label={playing ? 'Pause' : 'Lecture'}>
+                  {playing ? <Pause size={22} fill="currentColor" /> : <PlayIcon size={22} fill="currentColor" style={{ marginLeft: 3 }} />}
+                </button>
+                <div className="step-scroll" ref={stepScroll}>
+                  <button className={'step-chip' + (!live && step === -1 ? ' on' : '')} onClick={() => goStep(-1)}>
+                    Départ
+                  </button>
+                  {variant.steps.map((s, i) => (
+                    <button
+                      key={s.id}
+                      className={'step-chip' + ((!live && step === i) || (live && liveStep === i) ? ' on' : '') + (s.caption ? ' has-cap' : '')}
+                      onClick={() => goStep(i)}
+                      onContextMenu={async (e) => {
+                        e.preventDefault();
+                        if (variant.steps.length > 1 && (await confirmBox(`Supprimer l’étape ${i + 1} ?`, undefined, 'Supprimer', true))) {
+                          stopLive();
+                          ed.deleteStep(i);
+                        }
+                      }}
+                    >
+                      {i + 1}
+                      <span className="fill" ref={(el) => void (chipFills.current[i] = el)} />
+                    </button>
+                  ))}
+                </div>
+                <button
+                  className="step-chip add"
+                  onClick={() => {
+                    stopLive();
+                    ed.addStep();
+                  }}
+                  aria-label="Ajouter une étape"
+                >
+                  <Plus size={17} /> <span className="add-label">Étape</span>
+                </button>
+                <button className="ed2-speed" onClick={() => setSettings({ speed: speed === 1 ? 0.5 : speed === 0.5 ? 1.5 : 1 })} aria-label="Vitesse">
+                  {speed === 1 ? '1×' : speed === 0.5 ? '½×' : '1,5×'}
+                </button>
+              </div>
+            </div>
+          </>
         )}
       </div>
 
+      {!editing && (
+        <>
       {/* Légende : bande à elle, juste sous la surface */}
       <div className="ed-caption">
         {live || !editMode ? (
@@ -813,10 +1090,64 @@ export function EditorScreen() {
         </div>
       </div>
 
+        </>
+      )}
+
       <LineupSheet open={lineupOpen} onClose={() => setLineupOpen(false)} />
       <PiecesSheet open={sheet === 'pieces'} onClose={() => setSheet(null)} play={play} focusId={selPiece?.id} />
       <BadSheet open={sheet === 'bad'} onClose={() => setSheet(null)} steps={play.variants[0].steps.length} current={step} badCount={badCount} />
-      <MoreSheet open={sheet === 'more'} onClose={() => setSheet(null)} play={play} onDeleted={back} />
+      <MoreSheet
+        open={sheet === 'more'}
+        onClose={() => setSheet(null)}
+        play={play}
+        onDeleted={back}
+        actions={
+          editing
+            ? {
+                share: () => setSheet('share'),
+                present: () => {
+                  setSheet(null);
+                  stopLive();
+                  ed.select(null);
+                  setFull(true);
+                },
+                view: () => {
+                  setSheet(null);
+                  stopLive();
+                  ed.select(null);
+                  setEditMode(false);
+                },
+                deleteStep: !live && step >= 0 && variant.steps.length > 1 ? () => (setSheet(null), void deleteCurrentStep()) : undefined,
+                step,
+              }
+            : undefined
+        }
+      />
+      <VersionsSheet
+        open={sheet === 'versions'}
+        onClose={() => setSheet(null)}
+        play={play}
+        currentId={variant.id}
+        onPick={(id) => {
+          stopLive();
+          ed.setVariant(id);
+          setSheet(null);
+        }}
+        onAddBad={() => setSheet('bad')}
+        onLineup={
+          play.source === 'library'
+            ? () => {
+                setSheet(null);
+                setLineupOpen(true);
+              }
+            : undefined
+        }
+        onCompare={() => {
+          setSheet(null);
+          stopLive();
+          go({ name: 'compare' });
+        }}
+      />
       <Sheet open={sheet === 'share'} onClose={() => setSheet(null)}>
         <h3 className="display">Partager le jeu</h3>
         <p className="sub">Envoie-le par Messenger, texto ou courriel.</p>
@@ -992,14 +1323,131 @@ function BadSheet({ open, onClose, steps, current, badCount }: { open: boolean; 
   );
 }
 
+// --- Feuille : titre et versions (Bon jeu / Pas bon) -----------------------------------
+function VersionsSheet({
+  open,
+  onClose,
+  play,
+  currentId,
+  onPick,
+  onAddBad,
+  onCompare,
+  onLineup,
+}: {
+  open: boolean;
+  onClose: () => void;
+  play: Play;
+  currentId: string;
+  onPick: (id: string) => void;
+  onAddBad: () => void;
+  onCompare: () => void;
+  /** Jeu de la bibliothèque : choisir avec quels joueurs le montrer. */
+  onLineup?: () => void;
+}) {
+  const ed = useEditor.getState();
+  const current = play.variants.find((v) => v.id === currentId);
+  return (
+    <Sheet open={open} onClose={onClose}>
+      <h3 className="display">Le jeu</h3>
+      <div className="field">
+        <label>Nom du jeu</label>
+        <input
+          className="text-input"
+          value={play.title}
+          onChange={(e) => {
+            const v = e.target.value;
+            ed.update((d) => void (d.title = v), { coalesce: 'title' });
+          }}
+        />
+        <p className="sub" style={{ margin: '6px 0 0' }}>
+          {FORMAT_LABEL[play.format]}
+          {play.goalies ? ' + gardiens' : ''} · {CATEGORY_LABEL[play.category]}
+          {play.source === 'library' ? ' · Bibliothèque (une retouche crée ta copie dans « Mes jeux »)' : ''}
+        </p>
+        {onLineup && (
+          <div style={{ marginTop: 8 }}>
+            <LineupChip onClick={onLineup} />
+          </div>
+        )}
+      </div>
+      <div className="field">
+        <span className="label">Versions</span>
+        <div className="row wrap">
+          {play.variants.map((v) => (
+            <button key={v.id} className={`vtab ${v.verdict}${v.id === currentId ? ' on' : ''}`} onClick={() => onPick(v.id)}>
+              {v.verdict === 'good' ? '✓' : '✗'} {v.name}
+            </button>
+          ))}
+          <button className="vtab add-bad" onClick={onAddBad}>
+            <Plus size={16} /> Pas bon
+          </button>
+        </div>
+      </div>
+      {current && (
+        <div className="field">
+          <label>{current.verdict === 'good' ? 'La clé (pourquoi c’est bon)' : 'Pourquoi c’est pas bon'}</label>
+          <input
+            className="text-input"
+            value={current.note ?? ''}
+            placeholder={current.verdict === 'good' ? 'ex. On garde toujours un joueur devant le filet' : 'ex. Le D monte et laisse le filet seul'}
+            onChange={(e) => {
+              const v = e.target.value;
+              ed.update((d) => {
+                const vv = d.variants.find((x) => x.id === current.id);
+                if (vv) vv.note = v;
+              }, { coalesce: `note:${current.id}` });
+            }}
+          />
+        </div>
+      )}
+      <div className="row end">
+        {play.variants.length > 1 && (
+          <button className="btn" onClick={onCompare}>
+            <Columns2 size={18} /> Côte à côte
+          </button>
+        )}
+        <button className="btn primary" onClick={onClose}>
+          Terminé
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
 // --- Feuille : plus d'options --------------------------------------------------------
-function MoreSheet({ open, onClose, play, onDeleted }: { open: boolean; onClose: () => void; play: Play; onDeleted: () => void }) {
+interface MoreActions {
+  share: () => void;
+  present: () => void;
+  view: () => void;
+  deleteStep?: () => void;
+  step: number;
+}
+
+function MoreSheet({ open, onClose, play, onDeleted, actions }: { open: boolean; onClose: () => void; play: Play; onDeleted: () => void; actions?: MoreActions }) {
   const ed = useEditor.getState();
   const variant = useEditor((s) => currentVariant(s));
   const go = useNav((s) => s.go);
   return (
     <Sheet open={open} onClose={onClose}>
       <h3 className="display">Options du jeu</h3>
+      {actions && (
+        <div className="more-quick">
+          <button className="btn" onClick={actions.view}>
+            <Eye size={18} /> Regarder
+          </button>
+          <button className="btn" onClick={actions.present}>
+            <Maximize2 size={18} /> Plein écran
+          </button>
+          <button className="btn" onClick={actions.share}>
+            <Share2 size={18} /> Partager
+          </button>
+          {actions.deleteStep && (
+            <button className="btn danger" onClick={actions.deleteStep}>
+              <Trash2 size={18} /> Supprimer l’étape {actions.step + 1}
+            </button>
+          )}
+        </div>
+      )}
       {variant && (
         <div className="field">
           <label>{variant.verdict === 'good' ? 'Pourquoi c’est bon' : 'Pourquoi c’est pas bon'}</label>

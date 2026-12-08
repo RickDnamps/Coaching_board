@@ -26,6 +26,8 @@ export interface Settings {
   /** Vibrations du téléphone (dessin d'un déplacement, d'une passe, but). */
   haptics: boolean;
   showNames: boolean;
+  /** Côté de la barre d'outils cachée en mode « modifier » (droitier : à droite). */
+  toolsSide: 'droite' | 'gauche';
   lastFormat: Format;
   lastGoalies: boolean;
 }
@@ -55,6 +57,7 @@ export const useSettings = create<Settings & { set: (p: Partial<Settings>) => vo
       effects: true,
       haptics: false,
       showNames: true,
+      toolsSide: 'droite',
       lastFormat: '3c3',
       lastGoalies: true,
       set: (p) => set(p),

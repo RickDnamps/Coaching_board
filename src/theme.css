@@ -335,3 +335,553 @@ html[data-theme='light'] .icon-btn.active {
 .play-nav.idle {
   opacity: 0.18;
 }
+
+/* =====================================================================================
+   Mode « modifier » : la surface prend TOUT l'écran. Une fine barre en haut, une barre en
+   bas (légende + étapes), et les outils rangés dans une languette sur le côté.
+   Les deux barres sont des bandes réservées : la patinoire est cadrée entre elles.
+   ===================================================================================== */
+.editor.editing {
+  grid-template-columns: 1fr !important;
+  grid-template-rows: 1fr !important;
+  grid-template-areas: 'board' !important;
+  padding: 0 !important;
+}
+.editor.editing .ed-board {
+  margin: 0 !important;
+}
+.ed2-top,
+.ed2-dock {
+  position: absolute;
+  left: calc(var(--safe-left) + 6px);
+  right: calc(var(--safe-right) + 6px);
+  z-index: 6;
+}
+.ed2-top {
+  top: calc(var(--safe-top) + 6px);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 52px;
+  padding: 4px;
+  border-radius: 18px;
+  background: rgba(8, 12, 24, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(10px);
+}
+.g-btn {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.g-btn:active {
+  background: rgba(255, 255, 255, 0.14);
+}
+.g-btn:disabled {
+  opacity: 0.3;
+}
+.ed2-title {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 4px;
+  border-radius: 14px;
+  color: #fff;
+  text-align: left;
+}
+.ed2-title:active {
+  background: rgba(255, 255, 255, 0.1);
+}
+.ed2-title .vbadge {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-weight: 900;
+  font-size: 15px;
+}
+.ed2-title.good .vbadge {
+  background: rgba(34, 211, 138, 0.22);
+  color: #6ff0b6;
+  border: 1.5px solid #22d38a;
+}
+.ed2-title.bad .vbadge {
+  background: rgba(255, 77, 99, 0.22);
+  color: #ffb0bb;
+  border: 1.5px solid #ff4d63;
+}
+.ed2-title-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.ed2-title-text b,
+.ed2-title-text small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ed2-title-text b {
+  font-size: 15px;
+  font-weight: 800;
+}
+.ed2-title-text small {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.7);
+}
+.ed2-title .chev {
+  flex: none;
+  opacity: 0.7;
+}
+
+/* --- Barre du bas --- */
+.ed2-dock {
+  bottom: calc(var(--safe-bottom) + 6px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ed2-pill-row {
+  height: 44px;
+  display: flex;
+  min-width: 0;
+}
+.ed2-pill {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: rgba(8, 12, 24, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(10px);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ed2-pill > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ed2-pill.caption.empty {
+  color: rgba(255, 255, 255, 0.62);
+  border-style: dashed;
+  font-weight: 600;
+}
+.ed2-pill.hint-pill {
+  color: #ffe07a;
+  font-weight: 600;
+  font-size: 13px;
+  white-space: normal;
+  line-height: 1.2;
+  text-align: center;
+}
+.ed2-pill.live {
+  white-space: normal;
+  line-height: 1.15;
+  text-align: center;
+  font-weight: 800;
+  font-size: 13.5px;
+  overflow-y: auto;
+  align-items: safe center;
+  animation: fade 0.25s ease;
+}
+.ed2-pill.live:empty {
+  visibility: hidden;
+}
+.ed2-pill.info {
+  color: #ffe07a;
+}
+.ed2-pill.sel {
+  justify-content: flex-start;
+  padding: 0 4px;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: rgba(8, 12, 24, 0.88);
+  animation: fade 0.16s ease;
+}
+.ed2-pill.sel .btn {
+  flex: none;
+  min-height: 36px;
+  height: 36px;
+  padding: 0 11px;
+  font-size: 13.5px;
+}
+.ed2-pill.sel .btn.on {
+  background: var(--accent);
+  color: #1a1300;
+}
+.ed2-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 60px;
+  padding: 6px;
+  border-radius: 18px;
+  background: rgba(8, 12, 24, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(10px);
+  min-width: 0;
+}
+.ed2-row .play-btn {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+}
+.ed2-row .step-scroll {
+  flex: 1 1 auto;
+}
+.ed2-row .step-chip {
+  height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
+  color: #fff;
+  flex: none;
+}
+.ed2-row .step-chip.has-cap::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.ed2-row .step-chip.add {
+  color: #ffd23f;
+}
+.ed2-speed {
+  flex: none;
+  min-width: 42px;
+  height: 44px;
+  border-radius: 12px;
+  font-weight: 900;
+  font-size: 13.5px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+/* Ligne de lecture : fine, collée en haut de la barre, facile à attraper. */
+.ed2-scrub {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: -9px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  touch-action: none;
+  cursor: pointer;
+}
+.ed2-scrub .track {
+  position: relative;
+  flex: 1;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+.ed2-scrub .bar {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #ffb300, #ffe066);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+@media (max-width: 380px) {
+  .ed2-row .add-label {
+    display: none;
+  }
+}
+/* Écran large (tablette, téléphone couché) : légende et étapes sur UNE seule rangée. */
+@media (min-width: 700px) {
+  .ed2-dock {
+    flex-direction: row-reverse;
+    align-items: stretch;
+  }
+  .ed2-pill-row {
+    flex: 1 1 40%;
+    height: 60px;
+  }
+  .ed2-pill {
+    height: 60px;
+    border-radius: 18px;
+  }
+  .ed2-row {
+    flex: 0 1 auto;
+    max-width: 60%;
+  }
+}
+
+/* --- Outils : languette sur le côté, barre qui sort --- */
+.tool-drawer {
+  position: absolute;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+.tool-drawer.right {
+  /* Décollée du bord : le geste « retour » d'Android part du bord de l'écran. */
+  right: calc(var(--safe-right) + 12px);
+  flex-direction: row-reverse;
+}
+.tool-drawer.left {
+  left: calc(var(--safe-left) + 12px);
+}
+.drawer-handle {
+  pointer-events: auto;
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  color: #1a1300;
+  background: rgba(255, 210, 63, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  touch-action: none;
+  transition: transform 0.22s ease, opacity 0.22s ease;
+}
+.drawer-handle {
+  border-radius: 16px;
+}
+.drawer-handle .dot {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid #1a1300;
+}
+.tool-drawer.open .drawer-handle {
+  opacity: 0;
+  pointer-events: none;
+  transform: scaleX(0.4);
+}
+.drawer-panel {
+  pointer-events: none;
+  position: absolute;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 6px;
+  border-radius: 20px;
+  background: rgba(8, 12, 24, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.18s ease;
+}
+.tool-drawer.right .drawer-panel {
+  right: -6px;
+  transform: translate(calc(100% + 12px), -50%);
+}
+.tool-drawer.left .drawer-panel {
+  left: -6px;
+  transform: translate(calc(-100% - 12px), -50%);
+}
+.tool-drawer.open .drawer-panel {
+  pointer-events: auto;
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+.drawer-tool {
+  flex: none;
+  width: 62px;
+  height: 52px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: #fff;
+}
+.drawer-tool span {
+  font-size: 10.5px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+.drawer-tool.active {
+  background: var(--accent);
+  color: #1a1300;
+}
+.drawer-tool:active {
+  background: rgba(255, 255, 255, 0.14);
+}
+.drawer-colors {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  justify-items: center;
+  padding: 6px 4px;
+}
+.drawer-colors .swatch {
+  width: 24px;
+  height: 24px;
+}
+.drawer-sep {
+  height: 1px;
+  margin: 3px 6px;
+  background: rgba(255, 255, 255, 0.16);
+  flex: none;
+}
+/* Écran bas (téléphone couché) : les outils sur deux colonnes. */
+@media (max-height: 520px) {
+  .drawer-panel {
+    display: grid;
+    grid-template-columns: repeat(3, 62px);
+  }
+  .drawer-colors {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .drawer-sep,
+  .drawer-colors {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Feuille « Options » : actions rapides */
+.more-quick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.more-quick .btn {
+  justify-content: center;
+  min-width: 0;
+  white-space: normal;
+  padding: 0 10px;
+  text-align: center;
+  line-height: 1.15;
+}
+
+/* Revenir à la surface entière après un zoom */
+.editor.fullscreen .board {
+  --zoom-top-extra: var(--safe-top);
+}
+.zoom-reset {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  background: rgba(8, 12, 24, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(6px);
+  animation: fade 0.2s ease;
+}
+
+/* Téléphone couché : la barre du haut devient une colonne sur le côté (à l'opposé des outils),
+   la hauteur de l'écran est gardée pour la surface. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .editor.editing .ed2-top {
+    flex-direction: column;
+    width: 56px;
+    height: auto;
+    top: calc(var(--safe-top) + 6px);
+    bottom: calc(var(--safe-bottom) + 6px);
+    right: auto;
+    padding: 6px 5px;
+    justify-content: flex-start;
+  }
+  .editor.editing.tools-left .ed2-top {
+    left: auto;
+    right: calc(var(--safe-right) + 6px);
+  }
+  .editor.editing .ed2-title {
+    flex: none;
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .editor.editing .ed2-title-text,
+  .editor.editing .ed2-title .chev {
+    display: none;
+  }
+  .editor.editing .ed2-top .g-btn:last-child {
+    margin-top: auto;
+  }
+  .editor.editing.tools-right .ed2-dock {
+    left: calc(calc(var(--safe-left) + 6px) + 62px);
+  }
+  .editor.editing.tools-left .ed2-dock {
+    right: calc(calc(var(--safe-right) + 6px) + 62px);
+  }
+}
+
+/* Les barres en transparence restent foncées dans les deux thèmes : textes clairs. */
+html[data-theme] .ed2-row .step-chip {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.09);
+}
+html[data-theme] .ed2-row .step-chip.on {
+  color: #ffffff;
+  background: rgba(255, 210, 63, 0.24);
+  border-color: var(--accent);
+}
+html[data-theme] .ed2-row .step-chip.add {
+  color: #ffd23f;
+  background: transparent;
+}
+html[data-theme] .ed2-pill.sel .btn {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+html[data-theme] .ed2-pill.sel .btn.on {
+  color: #1a1300;
+  background: var(--accent);
+}
+html[data-theme] .ed2-pill.sel .btn.danger {
+  color: #ff98a6;
+  background: rgba(255, 77, 99, 0.16);
+}
+html[data-theme] .drawer-colors .swatch {
+  border-color: rgba(255, 255, 255, 0.35);
+}
+html[data-theme] .drawer-colors .swatch.on {
+  border-color: #ffffff;
+}
+html[data-theme] .drawer-tool.active {
+  color: #1a1300;
+}

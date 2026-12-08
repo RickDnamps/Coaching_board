@@ -71,12 +71,14 @@ interface PromptState {
   title: string;
   value: string;
   placeholder?: string;
+  /** Un champ vidé renvoie '' (effacer) au lieu de null (annuler). */
+  allowEmpty?: boolean;
   resolve?: (v: string | null) => void;
 }
 export const usePrompt = create<PromptState>()(() => ({ open: false, title: '', value: '' }));
 
-export function askText(title: string, value = '', placeholder?: string): Promise<string | null> {
-  return new Promise((resolve) => usePrompt.setState({ open: true, title, value, placeholder, resolve }));
+export function askText(title: string, value = '', placeholder?: string, opts: { allowEmpty?: boolean } = {}): Promise<string | null> {
+  return new Promise((resolve) => usePrompt.setState({ open: true, title, value, placeholder, allowEmpty: !!opts.allowEmpty, resolve }));
 }
 
 export function PromptHost() {
@@ -91,7 +93,7 @@ export function PromptHost() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          close(s.value.trim() || null);
+          close(s.value.trim() || (s.allowEmpty ? '' : null));
         }}
       >
         <div className="field">

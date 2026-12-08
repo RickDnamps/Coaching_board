@@ -16,6 +16,7 @@ import type { Clock } from '../state/clock';
 import { uid } from '../model/factory';
 import { toast } from '../state/toast';
 import { haptic } from '../platform';
+import { Shrink } from 'lucide-react';
 
 export interface BoardProps {
   play: Play;
@@ -42,7 +43,11 @@ export interface BoardProps {
   /** Cadrage sur une zone (pieds) : remplace la vue du jeu (cadrage automatique sur l'action). */
   frame?: Box;
   /** Bandes réservées (px) où l'action n'est jamais placée (légende, boutons par-dessus). */
-  insets?: { top: number; bottom: number };
+  insets?: { top: number; bottom: number; left?: number; right?: number };
+  /** Image / vidéo en cours de création : pas de zoom, pas de geste. */
+  exportMode?: boolean;
+  /** Prévient quand la surface est zoomée (le glissement vers le jeu suivant est alors coupé). */
+  onZoomChange?: (zoomed: boolean) => void;
 }
 
 interface View {
@@ -56,14 +61,21 @@ type Gesture =
   | { kind: 'drawMove'; pieceId: string; stroke: Vec[] }
   | { kind: 'dragPiece'; pieceId: string; moved: boolean; start: Vec }
   | { kind: 'dragBall'; moved: boolean; start: Vec }
-  | { kind: 'dragWaypoint'; actionId: string; index: number; moved: boolean; start: Vec }
+  | { kind: 'dragWaypoint'; actionId: string; index: number; moved: boolean; start: Vec; insert?: Vec }
   | { kind: 'ballLine'; type: 'pass' | 'shot'; from: Vec; to: Vec }
   | { kind: 'ink'; points: Vec[] }
   | { kind: 'zone'; center: Vec; r: number }
   | { kind: 'text'; at: Vec }
-  | { kind: 'tap'; at: Vec };
+  | { kind: 'tap'; at: Vec }
+  /** Message montré au lâcher seulement (un pincement qui commence l'annule). */
+  | { kind: 'warn'; msg: string }
+  /** Lecture en pause : un toucher (sans glisser) ramène à l'édition. */
+  | { kind: 'liveTap'; start: { x: number; y: number } }
+  /** Surface zoomée, sans édition : on la déplace avec un doigt. */
+  | { kind: 'pan'; start: { x: number; y: number }; x0: number; y0: number; z: number };
 
 const MARGIN = 4;
+const IDENTITY = { z: 1, x: 0, y: 0 };
 
 export function Board(props: BoardProps) {
   const { play, variant, cv, step, editable, clock, live, timeMap, onRequestText, onStage, forceRotated, forceView, onLiveTap } = props;
@@ -90,10 +102,12 @@ export function Board(props: BoardProps) {
   // --- Cadrage -------------------------------------------------------------
   // Sens choisi la dernière fois : on ne le change que si l'autre est nettement meilleur
   // (sinon la surface pivoterait pour quelques pixels, par ex. quand la légende change).
-  const lastRot = useRef<{ mode: string; rotated: boolean } | null>(null);
+  const lastRot = useRef<{ mode: string; rotated: boolean; area: number } | null>(null);
   const frame = props.frame;
   const insetTop = props.insets?.top ?? 0;
   const insetBottom = props.insets?.bottom ?? 0;
+  const insetLeft = props.insets?.left ?? 0;
+  const insetRight = props.insets?.right ?? 0;
   const view: View = useMemo(() => {
     // Zone à montrer : la boîte d'action (cadrage automatique) ou la vue du jeu.
     let box: Box;
@@ -105,20 +119,30 @@ export function Board(props: BoardProps) {
     }
     const bw = box.x1 - box.x0;
     const bh = box.y1 - box.y0;
-    const aw = Math.max(1, size.w);
+    const aw = Math.max(1, size.w - insetLeft - insetRight);
     const ah = Math.max(1, size.h - insetTop - insetBottom);
     // Sens de la surface : celui qui rend la zone la plus grande (on ne change pas pour quelques pixels).
     const kFlat = Math.min(aw / bw, ah / bh);
     const kTall = Math.min(aw / bh, ah / bw);
     const key = `${box.x0.toFixed(0)},${box.x1.toFixed(0)},${box.y0.toFixed(0)},${box.y1.toFixed(0)}`;
+    const area = aw * ah;
     let rotated: boolean;
     if (forceRotated !== undefined) rotated = forceRotated;
     else {
-      const prev = lastRot.current?.mode === key ? lastRot.current.rotated : undefined;
+      const last = lastRot.current?.mode === key ? lastRot.current : undefined;
       // À peu près égal : la surface suit le sens de l'écran (tablette couchée = surface couchée).
-      if (prev === undefined) rotated = kTall > kFlat * 1.1 ? true : kFlat > kTall * 1.1 ? false : ah > aw;
-      else rotated = prev ? !(kFlat > kTall * 1.15) : kTall > kFlat * 1.15;
-      if (size.w > 0 && size.h > 0) lastRot.current = { mode: key, rotated };
+      const fresh = () => (kTall > kFlat * 1.1 ? true : kFlat > kTall * 1.1 ? false : ah > aw);
+      if (!last || area > last.area * 1.25) {
+        // Premier cadrage, ou la place a beaucoup grandi (clavier fermé, mise en page finie) : on décide à neuf.
+        rotated = fresh();
+        if (size.w > 0 && size.h > 0) lastRot.current = { mode: key, rotated, area };
+      } else if (area < last.area * 0.8) {
+        // La place a fondu pour un moment (clavier ouvert) : on ne fait pas pivoter la surface.
+        rotated = last.rotated;
+      } else {
+        rotated = last.rotated ? !(kFlat > kTall * 1.15) : kTall > kFlat * 1.15;
+        if (size.w > 0 && size.h > 0) lastRot.current = { mode: key, rotated, area };
+      }
     }
     // On ne montre pas plus loin que les bandes quand ce n'est pas nécessaire.
     const fit = (visLo: number, span: number, lo: number, hi: number) =>
@@ -129,34 +153,70 @@ export function Board(props: BoardProps) {
     const hiY = W + MARGIN;
     if (!rotated) {
       const k = Math.max(0.01, kFlat);
-      let gx = (aw - bw * k) / 2 - box.x0 * k;
+      let gx = insetLeft + (aw - bw * k) / 2 - box.x0 * k;
       let gy = insetTop + (ah - bh * k) / 2 - box.y0 * k;
-      gx = -fit(-gx / k, size.w / k, loX, hiX) * k;
+      gx = -fit(-gx / k, size.w / k, loX - insetLeft / k, hiX + insetRight / k) * k;
       // Les bandes réservées peuvent montrer un peu hors de la surface : l'action reste dégagée.
       gy = -fit(-gy / k, size.h / k, loY - insetTop / k, hiY + insetBottom / k) * k;
       return { k, rotated, gx, gy };
     }
     const k = Math.max(0.01, kTall);
-    let gx = (aw - bh * k) / 2 - box.y0 * k;
+    let gx = insetLeft + (aw - bh * k) / 2 - box.y0 * k;
     let gy = insetTop + (ah - bw * k) / 2 + box.x1 * k;
-    gx = -fit(-gx / k, size.w / k, loY, hiY) * k;
+    gx = -fit(-gx / k, size.w / k, loY - insetLeft / k, hiY + insetRight / k) * k;
     // Haut de l'écran = x le plus grand ; on recadre sur la plage visible [gy/k - h/k, gy/k].
     const span = size.h / k;
     const xLow = fit(gy / k - span, span, loX - insetBottom / k, hiX + insetTop / k);
     gy = (xLow + span) * k;
     return { k, rotated, gx, gy };
-  }, [size, L, W, viewMode, forceRotated, frame, insetTop, insetBottom]);
+  }, [size, L, W, viewMode, forceRotated, frame, insetTop, insetBottom, insetLeft, insetRight]);
+
+  // --- Zoom et déplacement à deux doigts (molette sur ordinateur) -------------------
+  // Par-dessus le cadrage : écran = cadrage × z + (x, y). Les jetons grossissent avec le zoom
+  // (comme une loupe), les zones de toucher restent de la même taille à l'écran.
+  const [zoom, setZoom] = useState({ z: 1, x: 0, y: 0 });
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d0: number; m0: { x: number; y: number }; z0: number; x0: number; y0: number } | null>(null);
+  const liveZoom = useRef<{ z: number; x: number; y: number } | null>(null);
+  const clampZoom = useCallback(
+    (z: number, x: number, y: number) => {
+      const zz = Math.max(1, Math.min(4, z));
+      // On ne sort jamais du cadre de départ : la surface reste toujours sous les doigts.
+      return {
+        z: zz,
+        x: Math.max(size.w * (1 - zz), Math.min(0, x)),
+        y: Math.max(size.h * (1 - zz), Math.min(0, y)),
+      };
+    },
+    [size.w, size.h],
+  );
+  const resetZoom = useCallback(() => setZoom({ z: 1, x: 0, y: 0 }), []);
+  // Autre jeu, autre sens ou autre largeur d'écran : retour à la vue entière.
+  const frameKey = frame ? `${frame.x0},${frame.x1},${frame.y0},${frame.y1}` : '';
+  useEffect(resetZoom, [play.id, view.rotated, size.w, frameKey, resetZoom]);
+  // Hauteur qui change (clavier) : on garde le zoom, ramené dans les limites.
+  useEffect(() => setZoom((zm) => clampZoom(zm.z, zm.x, zm.y)), [size.h, clampZoom]);
+  // Image ou vidéo partagée : toujours la vue entière, sans zoom.
+  const exporting = !!props.exportMode;
+  const zoomNow = exporting ? IDENTITY : zoom;
+  const zoomed = zoomNow.z > 1.01;
+  const onZoomChange = props.onZoomChange;
+  useEffect(() => onZoomChange?.(zoomed), [zoomed, onZoomChange]);
+  const vz: View = useMemo(
+    () => ({ k: view.k * zoomNow.z, rotated: view.rotated, gx: view.gx * zoomNow.z + zoomNow.x, gy: view.gy * zoomNow.z + zoomNow.y }),
+    [view, zoomNow],
+  );
 
   const screenToFt = useCallback(
     (sx: number, sy: number): Vec =>
-      view.rotated ? { x: (view.gy - sy) / view.k, y: (sx - view.gx) / view.k } : { x: (sx - view.gx) / view.k, y: (sy - view.gy) / view.k },
-    [view],
+      vz.rotated ? { x: (vz.gy - sy) / vz.k, y: (sx - vz.gx) / vz.k } : { x: (sx - vz.gx) / vz.k, y: (sy - vz.gy) / vz.k },
+    [vz],
   );
 
   const R = Math.min(4.2, Math.max(2.3, 15 / view.k));
   const ballR = Math.max(0.85, 5 / view.k);
   const textRot = view.rotated ? 90 : 0;
-  const tol = 22 / view.k;
+  const tol = 22 / vz.k;
 
   const teamColor = useCallback(
     (team?: string) => (team === 'away' ? settings.awayColor : settings.homeColor),
@@ -414,11 +474,137 @@ export function Board(props: BoardProps) {
     return shownStep < 0 ? v.initial.annotations : v.steps[shownStep]?.annotations;
   };
 
+  const localPt = (e: { clientX: number; clientY: number }) => {
+    const rect = wrapRef.current!.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+  /** Abandonne le geste à un doigt en cours (le 2e doigt arrive : c'est un zoom). */
+  const abortGesture = () => {
+    const gs = gesture.current;
+    // Un joueur, la balle ou un point déjà déplacé par le 1er doigt : on annule ce bout de geste.
+    if (gs && 'moved' in gs && gs.moved && !pendingCheckpoint.current) {
+      useEditor.getState().undo();
+      useEditor.setState({ future: [] });
+    }
+    if (gs?.kind === 'pan') commitLiveZoom();
+    pointerId.current = null;
+    gesture.current = null;
+    pendingCheckpoint.current = false;
+    setPreview(null);
+    if (previewZone.current) {
+      previewZone.current.visible(false);
+      overlayLayer.current?.batchDraw();
+    }
+  };
+  const startPinch = () => {
+    const [a, b] = [...pointers.current.values()];
+    // Repart du zoom en cours (un 3e doigt levé ne fait pas sauter la vue).
+    const base = liveZoom.current ?? zoom;
+    pinch.current = {
+      d0: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)),
+      m0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+      z0: base.z,
+      x0: base.x,
+      y0: base.y,
+    };
+  };
+  /** Déplace la scène tout de suite (fluide) ; l'état React suit au lâcher. */
+  const applyLiveZoom = (next: { z: number; x: number; y: number }) => {
+    liveZoom.current = next;
+    const st = stageRef.current;
+    if (st) {
+      st.position({ x: next.x, y: next.y });
+      st.scale({ x: next.z, y: next.z });
+      st.batchDraw();
+    }
+  };
+  const commitLiveZoom = () => {
+    const last = liveZoom.current ?? zoom;
+    liveZoom.current = null;
+    // Presque pas zoomé : on revient pile à la vue entière.
+    const zm = last.z < 1.06 ? IDENTITY : last;
+    // La scène a été bougée à la main : on la recale aussi (React ne voit pas toujours de différence).
+    const st = stageRef.current;
+    if (st) {
+      st.position({ x: zm.x, y: zm.y });
+      st.scale({ x: zm.z, y: zm.z });
+      st.batchDraw();
+    }
+    setZoom(zm);
+  };
+  const movePinch = () => {
+    const p0 = pinch.current;
+    if (!p0 || pointers.current.size < 2) return;
+    const [a, b] = [...pointers.current.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const z = Math.max(1, Math.min(4, (p0.z0 * d) / p0.d0));
+    // Le point sous les doigts au départ suit le milieu des doigts (zoom + déplacement ensemble).
+    const cx = (p0.m0.x - p0.x0) / p0.z0;
+    const cy = (p0.m0.y - p0.y0) / p0.z0;
+    applyLiveZoom(clampZoom(z, m.x - cx * z, m.y - cy * z));
+  };
+  const endPointer = (e: React.PointerEvent) => {
+    if (!pointers.current.delete(e.pointerId)) return;
+    if (!pinch.current) return;
+    if (pointers.current.size >= 2) startPinch();
+    else {
+      pinch.current = null;
+      commitLiveZoom();
+    }
+  };
+  // Molette (ordinateur, pavé tactile) : écouteur non passif pour ne pas zoomer la page en même temps.
+  const wheelRef = useRef<(e: WheelEvent) => void>(() => undefined);
+  wheelRef.current = (e: WheelEvent) => {
+    if (exporting) return;
+    e.preventDefault();
+    const c = localPt(e);
+    const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? size.h : 1);
+    setZoom((zm) => {
+      const z = Math.max(1, Math.min(4, zm.z * Math.exp(-dy * 0.0015)));
+      if (z < 1.03) return IDENTITY;
+      return clampZoom(z, c.x - ((c.x - zm.x) * z) / zm.z, c.y - ((c.y - zm.y) * z) / zm.z);
+    });
+  };
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const h = (e: WheelEvent) => wheelRef.current(e);
+    el.addEventListener('wheel', h, { passive: false });
+    return () => el.removeEventListener('wheel', h);
+  }, []);
+
   const onPointerDown = (e: React.PointerEvent) => {
-    if (!editable || pointerId.current !== null) return;
+    if (exporting) return;
+    if (e.pointerType !== 'mouse') {
+      pointers.current.set(e.pointerId, localPt(e));
+      try {
+        (e.target as Element).setPointerCapture?.(e.pointerId);
+      } catch {
+        /* doigt déjà relâché */
+      }
+      if (pointers.current.size >= 2) {
+        // Deux doigts (ou plus) : zoom / déplacement de la surface, jamais un dessin.
+        abortGesture();
+        startPinch();
+        return;
+      }
+    }
+    if (pointerId.current !== null) return;
+    if (!editable) {
+      // Surface zoomée (mode regarder) : un doigt la déplace.
+      if (zoomed && e.isPrimary) {
+        pointerId.current = e.pointerId;
+        gesture.current = { kind: 'pan', start: localPt(e), x0: zoom.x, y0: zoom.y, z: zoom.z };
+      }
+      return;
+    }
     if (live) {
-      // Lecture en pause ou finie : toucher la surface ramène à l'édition.
-      if (!clock?.playing) onLiveTap?.();
+      // Lecture en pause ou finie : toucher (sans glisser) la surface ramène à l'édition.
+      if (!clock?.playing) {
+        pointerId.current = e.pointerId;
+        gesture.current = { kind: 'liveTap', start: localPt(e) };
+      }
       return;
     }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -426,12 +612,19 @@ export function Board(props: BoardProps) {
     const rect = wrapRef.current!.getBoundingClientRect();
     const p = screenToFt(e.clientX - rect.left, e.clientY - rect.top);
     pointerId.current = e.pointerId;
-    (e.target as Element).setPointerCapture?.(e.pointerId);
+    try {
+      (e.target as Element).setPointerCapture?.(e.pointerId);
+    } catch {
+      /* doigt déjà relâché */
+    }
 
     // Poignées de l'action sélectionnée
     if (selectedMove && selectedPts) {
+      // Zone de toucher au moins aussi grande que la poignée dessinée (qui grossit avec le zoom).
+      const wTol = Math.max(tol, Math.max(1.2, 10 / view.k) + 4 / vz.k);
+      const mTol = Math.max(tol * 0.8, Math.max(0.9, 7 / view.k) + 4 / vz.k);
       for (let i = selectedPts.length - 1; i >= 1; i--) {
-        if (dist(selectedPts[i], p) < tol) {
+        if (dist(selectedPts[i], p) < wTol) {
           pendingCheckpoint.current = true;
           gesture.current = { kind: 'dragWaypoint', actionId: selectedMove.id, index: i, moved: false, start: p };
           return;
@@ -439,17 +632,10 @@ export function Board(props: BoardProps) {
       }
       for (let i = 0; i < selectedPts.length - 1; i++) {
         const mid = midOfSegment(selectedPts, i);
-        if (dist(mid, p) < tol * 0.8) {
-          checkpoint();
-          const midN = n(mid);
-          update(
-            (d) => {
-              const a = findAction(d, shownStep, selectedMove.id);
-              if (a?.type === 'move') a.points.splice(i + 1, 0, midN);
-            },
-            { history: false },
-          );
-          gesture.current = { kind: 'dragWaypoint', actionId: selectedMove.id, index: i + 1, moved: false, start: p };
+        if (dist(mid, p) < mTol) {
+          // Le nouveau point n'est ajouté qu'au premier vrai mouvement (un toucher ou un pincement n'ajoute rien).
+          pendingCheckpoint.current = true;
+          gesture.current = { kind: 'dragWaypoint', actionId: selectedMove.id, index: i + 1, moved: false, start: p, insert: n(mid) };
           return;
         }
       }
@@ -469,16 +655,12 @@ export function Board(props: BoardProps) {
     }
     if (tool === 'pass' || tool === 'shot') {
       if (shownStep < 0) {
-        toast('Choisis une étape (1, 2, …) pour dessiner une passe ou un tir');
-        gesture.current = null;
-        pointerId.current = null;
+        gesture.current = { kind: 'warn', msg: 'Choisis une étape (1, 2, …) pour dessiner une passe ou un tir' };
         return;
       }
       const carrier = stepData?.carrierAtStart;
       if (!carrier) {
-        toast('Personne n’a la balle au début de cette étape');
-        gesture.current = null;
-        pointerId.current = null;
+        gesture.current = { kind: 'warn', msg: 'Personne n’a la balle au début de cette étape' };
         return;
       }
       const from = stepData!.endPositions[carrier];
@@ -544,8 +726,21 @@ export function Board(props: BoardProps) {
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
+    if (pointers.current.has(e.pointerId)) {
+      pointers.current.set(e.pointerId, localPt(e));
+      if (pinch.current) {
+        movePinch();
+        return;
+      }
+    }
     const gs = gesture.current;
     if (!gs || e.pointerId !== pointerId.current) return;
+    if (gs.kind === 'pan') {
+      const q = localPt(e);
+      applyLiveZoom(clampZoom(gs.z, gs.x0 + q.x - gs.start.x, gs.y0 + q.y - gs.start.y));
+      return;
+    }
+    if (gs.kind === 'liveTap' || gs.kind === 'warn') return;
     const rect = wrapRef.current!.getBoundingClientRect();
     const p = screenToFt(e.clientX - rect.left, e.clientY - rect.top);
     switch (gs.kind) {
@@ -591,10 +786,14 @@ export function Board(props: BoardProps) {
         gs.moved = true;
         const pn = clampNorm(n(p));
         commitCheckpoint();
+        const insert = gs.insert;
+        gs.insert = undefined;
         update(
           (d) => {
             const a = findAction(d, shownStep, gs.actionId);
-            if (a?.type === 'move' && a.points[gs.index]) a.points[gs.index] = pn;
+            if (a?.type !== 'move') return;
+            if (insert) a.points.splice(gs.index, 0, insert);
+            if (a.points[gs.index]) a.points[gs.index] = pn;
           },
           { history: false },
         );
@@ -631,6 +830,7 @@ export function Board(props: BoardProps) {
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
+    endPointer(e);
     const gs = gesture.current;
     if (e.pointerId !== pointerId.current) return;
     pointerId.current = null;
@@ -642,6 +842,19 @@ export function Board(props: BoardProps) {
       overlayLayer.current?.batchDraw();
     }
     if (!gs) return;
+    if (gs.kind === 'pan') {
+      commitLiveZoom();
+      return;
+    }
+    if (gs.kind === 'liveTap') {
+      const q = localPt(e);
+      if (Math.hypot(q.x - gs.start.x, q.y - gs.start.y) < 12) onLiveTap?.();
+      return;
+    }
+    if (gs.kind === 'warn') {
+      toast(gs.msg);
+      return;
+    }
     const rect = wrapRef.current!.getBoundingClientRect();
     const p = screenToFt(e.clientX - rect.left, e.clientY - rect.top);
 
@@ -652,7 +865,7 @@ export function Board(props: BoardProps) {
           select({ kind: 'piece', id: gs.pieceId });
           return;
         }
-        const pts = strokeToWaypoints(gs.stroke, Math.max(0.8, 6 / view.k), 6).map((q) => clampNorm(n(q)));
+        const pts = strokeToWaypoints(gs.stroke, Math.max(0.8, 6 / vz.k), 6).map((q) => clampNorm(n(q)));
         let newId = '';
         update((d) => {
           const v = draftVariant(d);
@@ -781,14 +994,13 @@ export function Board(props: BoardProps) {
   };
 
   const onPointerCancel = (e: React.PointerEvent) => {
+    endPointer(e);
     if (e.pointerId !== pointerId.current) return;
-    pointerId.current = null;
-    gesture.current = null;
-    pendingCheckpoint.current = false;
-    setPreview(null);
+    abortGesture();
   };
 
   // --- Rendu ------------------------------------------------------------------
+  // Le zoom s'applique à toute la scène (Stage) : les dessins ne sont pas recalculés pendant le pincement.
   const groupProps = {
     x: view.gx,
     y: view.gy,
@@ -808,7 +1020,17 @@ export function Board(props: BoardProps) {
       onPointerCancel={onPointerCancel}
     >
       {size.w > 0 && (
-        <Stage ref={stageRef} width={size.w} height={size.h} listening={false} pixelRatio={Math.min(2, window.devicePixelRatio || 1)}>
+        <Stage
+          ref={stageRef}
+          width={size.w}
+          height={size.h}
+          x={zoomNow.x}
+          y={zoom.y}
+          scaleX={zoomNow.z}
+          scaleY={zoom.z}
+          listening={false}
+          pixelRatio={Math.min(2, window.devicePixelRatio || 1)}
+        >
           <Layer listening={false}>
             <Group {...groupProps}>
               <RinkShape g={g} floor={settings.floorColor} rinkStyle={settings.rinkStyle} pxPerFt={view.k} logoRotation={view.rotated ? Math.PI / 2 : 0} />
@@ -924,6 +1146,17 @@ export function Board(props: BoardProps) {
             </Group>
           </Layer>
         </Stage>
+      )}
+      {zoomed && (
+        <button
+          className="zoom-reset"
+          style={{ top: `calc(${insetTop + 6}px + var(--zoom-top-extra, 0px))` }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={resetZoom}
+          aria-label="Revenir à la surface entière"
+        >
+          <Shrink size={16} /> Vue entière
+        </button>
       )}
     </div>
   );

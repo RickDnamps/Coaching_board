@@ -83,13 +83,23 @@ export function Board(props: BoardProps) {
   const g = useMemo(() => rinkGeom(L, W, play.rink.crease), [L, W, play.rink.crease]);
 
   // --- Cadrage -------------------------------------------------------------
+  // Sens choisi la dernière fois : on ne le change que si l'autre est nettement meilleur
+  // (sinon la surface pivoterait pour quelques pixels, par ex. quand la légende change).
+  const lastRot = useRef<{ mode: string; rotated: boolean } | null>(null);
   const view: View = useMemo(() => {
     // Sens de la surface : celui qui la rend la plus grande à l'écran (horizontal à égalité).
     const bw = (viewMode === 'full' ? L : L / 2 + 10 + MARGIN) + MARGIN;
     const bh = W + 2 * MARGIN;
     const kFlat = Math.min(size.w / bw, size.h / bh);
     const kTall = Math.min(size.w / bh, size.h / bw);
-    const rotated = forceRotated ?? kTall > kFlat * 1.08;
+    let rotated: boolean;
+    if (forceRotated !== undefined) rotated = forceRotated;
+    else {
+      const prev = lastRot.current?.mode === viewMode ? lastRot.current.rotated : undefined;
+      if (prev === undefined) rotated = kTall > kFlat * 1.08;
+      else rotated = prev ? !(kFlat > kTall * 1.15) : kTall > kFlat * 1.15;
+      if (size.w > 0 && size.h > 0) lastRot.current = { mode: viewMode, rotated };
+    }
     let x0 = -MARGIN;
     let x1 = L + MARGIN;
     if (viewMode === 'left') x1 = L / 2 + 10;

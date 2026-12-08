@@ -1530,3 +1530,31 @@ textarea.text-input {
   pointer-events: none;
   transform: translate(-50%, 12px);
 }
+
+/* Légende : hauteur FIXE (la surface ne change pas de taille d'une étape à l'autre).
+   3 lignes sur téléphone, 2 sur tablette ; un texte plus long défile dans la bande. */
+.ed-caption .caption-live,
+.ed-caption textarea.caption-input {
+  height: 52px;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ed-caption textarea.caption-input {
+  display: block;
+  field-sizing: fixed;
+}
+@media (orientation: portrait), (max-width: 640px) {
+  .ed-caption .caption-live,
+  .ed-caption textarea.caption-input {
+    height: 82px;
+  }
+}
+.cmp-caption {
+  height: 64px;
+  min-height: 0;
+  overflow-y: auto;
+}

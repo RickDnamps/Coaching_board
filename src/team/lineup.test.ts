@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { assignLineup, personalize, personalizeText } from './lineup';
+import { assignLineup, personalize, personalizeText, withMyPlayers } from './lineup';
+import { newPlay } from '../model/factory';
 import { LIBRARY } from '../library';
 import type { Play } from '../model/types';
 import type { TeamRoster } from './types';
@@ -248,5 +249,35 @@ describe('placement des joueurs', () => {
         expect(count(all(out))).toBeGreaterThanOrEqual(count(all(play)) - 0);
       }
     }
+  });
+});
+
+describe('nouveau jeu avec mes joueurs', () => {
+  it('les jetons de notre équipe prennent la ligne choisie, l’adversaire ne change pas', () => {
+    const team: TeamRoster = {
+      id: 't',
+      name: 'Bulldog',
+      format: '4c4',
+      players: [
+        { id: 'a', name: 'Antoine P.', number: 53, position: 'A' },
+        { id: 'e', name: 'Emanuel B.', number: 10, position: 'A' },
+        { id: 'm', name: 'Matéo L.', number: 55, position: 'D', star: true },
+        { id: 'z', name: 'Zachary R.', number: 77, position: 'D' },
+        { id: 'g', name: 'Anthony R.', number: 29, position: 'G' },
+      ],
+      present: ['a', 'e', 'm', 'z', 'g'],
+      lines: [
+        { id: 'l1', kind: 'att', name: 'Duo 1', slots: ['a', 'e'] },
+        { id: 'l2', kind: 'def', name: 'Paire 1', slots: ['m', 'z'] },
+      ],
+      updatedAt: 0,
+    };
+    const play = newPlay({ title: 'x', format: '4c4', goalies: true });
+    const out = withMyPlayers(play, { team, att: team.lines[0], def: team.lines[1] });
+    const home = out.pieces.filter((p) => p.team === 'home');
+    expect(home.map((p) => p.number).sort()).toEqual([10, 29, 53, 55, 77]);
+    expect(home.find((p) => p.number === 55)!.star).toBe(true);
+    expect(out.pieces.filter((p) => p.team === 'away')).toEqual(play.pieces.filter((p) => p.team === 'away'));
+    expect(out.source).toBe('user');
   });
 });

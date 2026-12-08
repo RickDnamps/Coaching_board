@@ -258,3 +258,20 @@ export function personalizeText(text: string, names: Map<number, string>, theirs
     return pre + out;
   });
 }
+
+/**
+ * Nouveau jeu : les jetons de notre équipe prennent tout de suite les joueurs de la ligne choisie
+ * (numéros, prénoms, étoile). Les noms sont enregistrés dans le jeu.
+ */
+export function withMyPlayers(play: Play, lu: Lineup | null): Play {
+  if (!lu) return play;
+  const assign = assignLineup(play, lu);
+  if (!assign.size) return play;
+  return {
+    ...play,
+    pieces: play.pieces.map((p) => {
+      const t = assign.get(p.id);
+      return t ? { ...p, name: displayName(t, lu.team), number: t.number, star: t.star } : p;
+    }),
+  };
+}

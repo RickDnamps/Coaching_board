@@ -15,7 +15,7 @@ import { Clock } from '../state/clock';
 import { compileVariant } from '../model/timeline';
 import { SettingsSheet } from './SettingsSheet';
 import { Logo } from '../ui/Logo';
-import { activeLineup, personalize, useLineup } from '../team/lineup';
+import { activeLineup, personalize, useLineup, withMyPlayers } from '../team/lineup';
 import { LineupChip, LineupSheet } from '../team/LineupSheet';
 
 export function HomeScreen({ initialTab }: { initialTab?: 'library' | 'mine' }) {
@@ -229,17 +229,23 @@ function NewPlaySheet({ open, onClose, onCreate }: { open: boolean; onClose: () 
   const [title, setTitle] = useState('');
   const [format, setFormat] = useState<Format>(s.lastFormat);
   const [goalies, setGoalies] = useState(s.lastGoalies);
+  const lu = activeLineup(useLineup());
   useEffect(() => {
     if (open) {
       setTitle('');
-      setFormat(useSettings.getState().lastFormat);
+      // Avec mes joueurs : le format de mon équipe par défaut.
+      const team = activeLineup(useLineup.getState())?.team;
+      setFormat(team?.format ?? useSettings.getState().lastFormat);
       setGoalies(useSettings.getState().lastGoalies);
     }
   }, [open]);
   return (
     <Sheet open={open} onClose={onClose}>
       <h3 className="display">Nouveau jeu</h3>
-      <p className="sub">Choisis le format : les joueurs se placent tout seuls.</p>
+      <p className="sub">
+        Choisis le format : les joueurs se placent tout seuls.
+        {lu ? ` Ton équipe joue avec ${lu.team.name} : ta ligne choisie, avec les vrais numéros et prénoms.` : ''}
+      </p>
       <div className="field">
         <label>Nom du jeu</label>
         <input className="text-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="ex. Sortie de zone du samedi" />
@@ -269,7 +275,7 @@ function NewPlaySheet({ open, onClose, onCreate }: { open: boolean; onClose: () 
           className="btn primary"
           onClick={() => {
             useSettings.getState().set({ lastFormat: format, lastGoalies: goalies });
-            onCreate(newPlay({ title: title.trim() || 'Nouveau jeu', format, goalies, crease: useSettings.getState().crease }));
+            onCreate(withMyPlayers(newPlay({ title: title.trim() || 'Nouveau jeu', format, goalies, crease: useSettings.getState().crease }), activeLineup(useLineup.getState())));
           }}
         >
           Créer le jeu

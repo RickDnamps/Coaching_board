@@ -160,10 +160,11 @@ export function assignLineup(play: Play, lu: Lineup): Map<string, TeamPlayer> {
   const posOf = (p: Piece): 'A' | 'D' => (p.role === 'D' ? 'D' : 'A');
   // 1) chaque jeton prend dans sa ligne : D dans la défense, les attaquants dans l'attaque
   for (const p of skaters) put(p, take(posOf(p) === 'D' ? qD : qF));
-  // 2) les trous : les autres présents (autres lignes du même type d'abord)
-  for (const p of skaters) if (!assign.has(p.id)) put(p, spare(posOf(p)).find((id) => !used.has(id)));
-  // 3) en dernier : ce qui reste dans l'autre ligne
+  // 2) toute la ligne choisie joue d'abord : s'il y a plus d'attaquants que d'attaquants dans
+  //    la ligne (ex. « attaque à trois » en 4c4), un défenseur de la ligne monte en attaque.
   for (const p of skaters) if (!assign.has(p.id)) put(p, take(posOf(p) === 'D' ? qF : qD));
+  // 3) en dernier, les trous : les autres présents (autres lignes du même type d'abord)
+  for (const p of skaters) if (!assign.has(p.id)) put(p, spare(posOf(p)).find((id) => !used.has(id)));
   return assign;
 }
 

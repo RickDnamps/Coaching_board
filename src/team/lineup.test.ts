@@ -281,3 +281,32 @@ describe('nouveau jeu avec mes joueurs', () => {
     expect(out.source).toBe('user');
   });
 });
+
+describe('la ligne choisie joue au complet', () => {
+  it('attaque à trois en 4c4 : le 2e défenseur de la ligne fait le joueur en retrait (pas un remplaçant)', () => {
+    const team: TeamRoster = {
+      id: 't',
+      name: 'T',
+      format: '4c4',
+      players: [
+        { id: 'em', name: 'Emanuel', number: 91, position: 'A' },
+        { id: 'an', name: 'Antoine', number: 19, position: 'A' },
+        { id: 'ma', name: 'Matteo', number: 28, position: 'D' },
+        { id: 'za', name: 'Zackary', number: 11, position: 'D' },
+        { id: 'wi', name: 'William', number: 66, position: 'A' },
+        { id: 'ra', name: 'Raphaël', number: 1, position: 'G' },
+      ],
+      present: ['em', 'an', 'ma', 'za', 'wi', 'ra'],
+      lines: [
+        { id: 'att', kind: 'att', name: 'Duo 1', slots: ['em', 'an'] },
+        { id: 'att2', kind: 'att', name: 'Duo 2', slots: ['wi', null] },
+        { id: 'def', kind: 'def', name: 'Paire 1', slots: ['ma', 'za'] },
+      ],
+      updatedAt: 0,
+    };
+    const play = LIBRARY.find((p) => p.libraryId === 'attaque-1-2-3-4c4')!;
+    const ids = [...assignLineup(play, { team, att: team.lines[0], def: team.lines[2] }).values()].map((p) => p.id);
+    expect(ids).toEqual(expect.arrayContaining(['em', 'an', 'ma', 'za']));
+    expect(ids).not.toContain('wi');
+  });
+});

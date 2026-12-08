@@ -55,9 +55,9 @@ export function HomeScreen({ initialTab }: { initialTab?: 'library' | 'mine' }) 
     useLineup.getState().reload();
   }, []);
 
-  const openPlay = (play: Play) => {
+  const openPlay = (play: Play, edit = false) => {
     // Les jeux de la bibliothèque s'ouvrent « avec mes joueurs » (numéros, prénoms, légendes).
-    useEditor.getState().open(personalize(play, activeLineup(useLineup.getState())));
+    useEditor.getState().open(personalize(play, activeLineup(useLineup.getState())), { edit });
     go({ name: 'editor' });
   };
 
@@ -158,7 +158,7 @@ export function HomeScreen({ initialTab }: { initialTab?: 'library' | 'mine' }) 
         onCreate={async (p) => {
           await savePlay(p);
           setNewOpen(false);
-          openPlay(p);
+          openPlay(p, true);
         }}
       />
       <LineupSheet open={lineupOpen} onClose={() => setLineupOpen(false)} />

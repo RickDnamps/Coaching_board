@@ -38,6 +38,7 @@ import { deletePlay } from '../state/db';
 import { toast } from '../state/toast';
 import { shareBlob } from '../share';
 import { exportVideo } from './video';
+import { playList, samePlay } from '../state/playList';
 import { actionBox } from '../model/frame';
 
 /** Plein écran : bandes réservées en haut (boutons) et en bas (légende), en pixels. */
@@ -215,6 +216,34 @@ export function EditorScreen() {
   }, [back]);
   useEffect(() => pushBack(() => void backRef.current()), []);
 
+  // --- Passer au jeu suivant / précédent (même liste que l'accueil) -----------------
+  const switching = useRef(false);
+  const goPlay = async (dir: 1 | -1) => {
+    if (switching.current) return;
+    switching.current = true;
+    try {
+      const cur = useEditor.getState().play;
+      if (!cur) return;
+      const list = await playList(cur);
+      const i = list.findIndex((p) => samePlay(p, cur));
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= list.length) {
+        toast(dir > 0 ? 'C’est le dernier jeu de la liste' : 'C’est le premier jeu de la liste');
+        return;
+      }
+      stopLive();
+      await flushSave();
+      const next = list[j];
+      useEditor.getState().open(next.source === 'library' ? personalize(next, activeLineup(useLineup.getState())) : next);
+      setEditMode(false);
+      toast(`${j + 1} / ${list.length} · ${next.title}`);
+    } finally {
+      switching.current = false;
+    }
+  };
+  // Glisser le doigt de côté sur la surface (mode « regarder » ou plein écran).
+  const swipe = useRef<{ x: number; y: number; t: number } | null>(null);
+
   // Lecture en pause ou finie : toucher la surface revient à l'édition, à l'étape affichée.
   const backToEdit = () => {
     if (exporting.current) return;
@@ -252,9 +281,13 @@ export function EditorScreen() {
 
   // --- Modes d'affichage -------------------------------------------------------
   // Regarder (jeux de la bibliothèque) : pas d'outils de dessin, plus de place pour la surface.
-  const [editMode, setEditMode] = useState(play.source === 'user');
+  // Mode « modifier » au départ seulement pour un nouveau jeu ; les autres s'ouvrent en mode « regarder ».
+  const [editMode, setEditMode] = useState(() => useEditor.getState().startInEdit);
+  // Un jeu de la bibliothèque modifié devient une copie à soi : on reste en mode « modifier ».
+  const prevSource = useRef(play.source);
   useEffect(() => {
-    if (play.source === 'user') setEditMode(true);
+    if (prevSource.current === 'library' && play.source === 'user') setEditMode(true);
+    prevSource.current = play.source;
   }, [play.source]);
   // Plein écran : seulement la surface, la légende et une petite barre flottante.
   const [full, setFull] = useState(false);
@@ -534,7 +567,20 @@ export function EditorScreen() {
       </div>
 
       {/* Surface */}
-      <div className="ed-board">
+      <div
+        className="ed-board"
+        onPointerDown={(e) => {
+          if (overlay && e.isPrimary) swipe.current = { x: e.clientX, y: e.clientY, t: performance.now() };
+        }}
+        onPointerUp={(e) => {
+          const st = swipe.current;
+          swipe.current = null;
+          if (!overlay || !st) return;
+          const dx = e.clientX - st.x;
+          const dy = e.clientY - st.y;
+          if (Math.abs(dx) > 70 && Math.abs(dy) < 60 && performance.now() - st.t < 700) goPlay(dx < 0 ? 1 : -1);
+        }}
+      >
         <Board
           play={play}
           variant={variant}
@@ -557,6 +603,16 @@ export function EditorScreen() {
           <button className="fs-open" onClick={() => setFull(true)} aria-label="Plein écran" title="Plein écran">
             <Maximize2 size={20} />
           </button>
+        )}
+        {overlay && (
+          <>
+            <button className={'play-nav prev' + (ctrlOn ? '' : ' idle')} onClick={() => goPlay(-1)} aria-label="Jeu précédent">
+              <ChevronLeft size={28} />
+            </button>
+            <button className={'play-nav next' + (ctrlOn ? '' : ' idle')} onClick={() => goPlay(1)} aria-label="Jeu suivant">
+              <ChevronRight size={28} />
+            </button>
+          </>
         )}
         {overlay && (
           <div className={'fs-controls' + (ctrlOn ? '' : ' idle')}>

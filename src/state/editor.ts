@@ -24,7 +24,10 @@ interface EditorState {
   playing: boolean;
   inkColor: string;
   setInkColor: (c: string) => void;
-  open: (play: Play) => void;
+  /** Ouvre un jeu. edit : directement en mode « modifier » (sinon : « regarder »). */
+  open: (play: Play, opts?: { edit?: boolean }) => void;
+  /** Le dernier jeu a été ouvert pour être modifié. */
+  startInEdit: boolean;
   close: () => void;
   /**
    * Modifie le jeu. history=false pendant un glisser (après un checkpoint()).
@@ -64,9 +67,11 @@ export const useEditor = create<EditorState>()((set, get) => ({
   inkColor: '#ffd23f',
   setInkColor: (c) => set({ inkColor: c }),
 
-  open: (play) => {
+  startInEdit: false,
+  open: (play, opts) => {
     lastTyping = null;
     set({
+      startInEdit: !!opts?.edit,
       play,
       past: [],
       future: [],

@@ -305,3 +305,33 @@ html[data-theme='light'] .icon-btn.active {
   background: rgba(255, 255, 255, 0.14);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
+
+/* Passer au jeu précédent / suivant : flèches sur les côtés de la surface */
+.play-nav {
+  position: absolute;
+  top: 50%;
+  z-index: 5;
+  width: 40px;
+  height: 64px;
+  margin-top: -32px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+  background: rgba(8, 12, 24, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(3px);
+  transition: opacity 0.4s ease;
+}
+.play-nav svg {
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+}
+.play-nav.prev {
+  left: 6px;
+}
+.play-nav.next {
+  right: 6px;
+}
+.play-nav.idle {
+  opacity: 0.18;
+}

@@ -60,3 +60,11 @@
   width: 24px;
   height: 24px;
 }
+
+/* Téléphone : le choix du format passe sous le nom de l'équipe. */
+@media (max-width: 640px) {
+  .team-head .seg {
+    flex-basis: 100%;
+    min-width: 0 !important;
+  }
+}

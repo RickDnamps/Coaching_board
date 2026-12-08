@@ -3,6 +3,7 @@
 //
 // - Dans l'APK : le plugin CapacitorHttp fait les requêtes en natif (pas de CORS).
 // - En développement : Vite relaie /cartedek vers Supabase (voir vite.config.ts).
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import type { Format } from '../model/types';
 
 const URL_ = (import.meta.env.VITE_CARTEDEK_URL as string | undefined)?.replace(/\/+$/, '');
@@ -101,6 +102,21 @@ async function callImage(body: Record<string, unknown>): Promise<Blob | null> {
     timer = setTimeout(() => resolve(null), 15_000);
   });
   const request = (async () => {
+    if (Capacitor.isNativePlatform()) {
+      // Dans l'APK, le fetch natif ne rend pas les images : on demande les octets en base64.
+      const r = await CapacitorHttp.post({
+        url: `${BASE}/functions/v1/nbhpa`,
+        headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
+        data: body,
+        responseType: 'blob',
+      });
+      const type = String(r.headers['Content-Type'] ?? r.headers['content-type'] ?? '');
+      if (r.status !== 200 || !type.startsWith('image/') || typeof r.data !== 'string') return null;
+      const bin = atob(r.data);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes.length ? new Blob([bytes], { type }) : null;
+    }
     const res = await fetch(`${BASE}/functions/v1/nbhpa`, {
       method: 'POST',
       headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },

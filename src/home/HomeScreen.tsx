@@ -49,7 +49,7 @@ export function HomeScreen({ initialTab }: { initialTab?: 'library' | 'mine' }) 
           <h1 className="display">Coaching Board</h1>
           <p>Tableau tactique de dek hockey</p>
         </div>
-        <button className="btn" onClick={() => go({ name: 'team' })}>
+        <button className="btn" onClick={() => go({ name: 'team' })} aria-label="Mon équipe">
           <Users size={20} /> <span className="hide-phone">Mon équipe</span>
         </button>
         <button className="icon-btn" onClick={() => setSettingsOpen(true)} aria-label="Réglages">
